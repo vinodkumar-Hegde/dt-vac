@@ -26,3 +26,6 @@ Write a mono 16 kHz WAV whose clock is the video's clock, plus a `.json` sidecar
 A word found at `wav_ms` happened at `origin_ms + wav_ms` on the timeline. `origin_ms` is in the sidecar and is 0 for ordinary MP4 lectures, so transcript times can be used directly as `source_ms`. Always extract with this command. A plain `ffmpeg -i lecture.mp4 out.wav` drops the audio start offset and closes gaps, which shifts every later word. Audio is never stretched. An existing output is not replaced unless `--overwrite` is given.
 
 Open the checkout in Claude Desktop Code. Ask it to read CLAUDE.md and implement the next Claude task. Give Codex a separate checkout or worktree. Fetch and review each other's commits before merging. Git does not sync chat history or uncommitted edits.
+
+## Voice profiles
+Reusable, consented faculty voice profiles in an encrypted store outside the repository. Setup and commands are in [docs/LOCAL_SETUP.md](docs/LOCAL_SETUP.md), design in [docs/VOICE_ARCHITECTURE.md](docs/VOICE_ARCHITECTURE.md), model survey in [docs/VOICE_MODEL_RESEARCH.md](docs/VOICE_MODEL_RESEARCH.md), limits in [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md). No speech model is installed yet. The bundled `test-tone` adapter produces tones, not speech.

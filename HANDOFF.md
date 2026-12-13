@@ -86,3 +86,40 @@ Test command and measured result
 Limitations
 - The checks run before work starts. A path swapped for a link to the source while ffmpeg is running is not detected, though the final move replaces a link and does not write through it.
 - `python3 -m dtvox.probe --out` replaces an earlier probe output without asking, as before. Only the source is protected there.
+
+## 2026-12-13 — development — voice profiles V1 and V2
+Status: workflow complete with test doubles. No real voice enrolled, no speech model installed, no speech generated. Claims below are about storage, authorization and reuse only.
+
+Files
+- dtvox/voice/: store.py, crypto.py, errors.py, quality.py, registry.py, enroll.py, adapters.py, jobs.py, lecture.py, cli.py, __main__.py.
+- tests/test_voice.py. requirements-voice.txt (cryptography==51.0.1).
+- docs/: VOICE_ARCHITECTURE.md, LOCAL_SETUP.md, BENCHMARKS.md, KNOWN_LIMITATIONS.md, VOICE_MODEL_RESEARCH.md, MODEL_LICENSES.md.
+- PLAN.md and its reference copy gain a voice profile section. README.md links the docs.
+- Note: commit 07d9e5f on development holds the first five voice files. It was created while this work was in progress, with a subject that describes more than it contained. Its files are unchanged here.
+
+Test command and measured result
+- `.venv/bin/python -m unittest discover -s tests -v` — 88 tests, all pass, about 12.5 s. Python 3.12.11, cryptography 51.0.1, FFmpeg 9.0.2, macOS arm64.
+- `python3 -m unittest discover -s tests -v` without cryptography — 58 pass, 30 voice tests skipped.
+- Restart test: enroll once, then preview, three languages, lecture routing and revocation each in a new process. Audit log shows one enrollment and four completed jobs. All three languages used the same stored version and reference. After revocation every use is refused.
+- Covered refusals: unknown id, cross-faculty use, wrong language, expired consent, scope, suspended, superseded, revoked queued and finished jobs, speaker mismatch, unverified speaker, wrong key, files moved between faculties, path escape.
+- Reference preparation on synthetic audio: 0.13 s for 6 s, 0.34 s for 60 s, 1.19 s for 300 s.
+
+Decisions
+- A profile is stored reference speech plus consent, not a trained model. Derived embeddings are per-adapter caches.
+- One gate, `Registry.authorize`, called at routing, submission, before synthesis and before delivery.
+- Outputs are cached inside the profile version, so revocation removes them.
+- Faculty id comes from upload metadata. Audio only confirms the speaker. No nearest-voice fallback.
+- AES-256-GCM through the `cryptography` package, first pip dependency in the project, isolated in `.venv`.
+- Model survey proposes ZONOS3-Mini first, IndicF5 as a research baseline only. Desk research, not verified by running anything.
+
+Limitations
+- See docs/KNOWN_LIMITATIONS.md. Most important: test doubles only, energy-based reference selection cannot detect a second speaker, single key file, no authentication on actors, sample Indian language text is unreviewed.
+- The machine reports 24 GB of memory, not the 32 GB assumed in the plan.
+
+Blocked
+- V3 and V4: owner decision on model licences in docs/MODEL_LICENSES.md, and approval to download weights (about 9 GB for ZONOS3-Mini).
+- V5: an authorized English faculty recording with a consent reference, and reviewed Hindi, Marathi and Malayalam text.
+
+Next
+- After the licence decision: add the real adapter and speaker verifier behind the existing interfaces and record latency and memory in docs/BENCHMARKS.md.
+- Independent of that: JSONL event validation (still open from M1), and applying pronunciation preferences in the adapter interface.

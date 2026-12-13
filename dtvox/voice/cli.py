@@ -1,0 +1,215 @@
+"""Command line for the local voice profile proof of concept.
+
+    python3 -m dtvox.voice init
+    python3 -m dtvox.voice faculty-add --id FAC-0001 --name "..." --subject "..."
+    python3 -m dtvox.voice enroll --id FAC-0001 --source ref.wav --languages hi,mr,ml \\
+        --consent-ref CONSENT-2026-014 --consent-expires 2027-12-31 --actor admin1
+    python3 -m dtvox.voice approve --id FAC-0001 --actor reviewer1
+    python3 -m dtvox.voice synthesize --id FAC-0001 --language hi --text-file hi.txt --out hi.wav
+
+Each command is a separate process. Nothing is kept in memory between them, so
+every synthesis after enrollment is a reuse of the stored profile. Results are
+JSON on stdout. Refusals are JSON on stderr with exit code 3.
+"""
+import argparse
+import json
+import os
+import sys
+
+from .. import log
+from . import adapters, enroll as enrollment, errors as E, jobs, lecture
+from .errors import VoiceError
+from .registry import Registry
+from .store import Store, default_paths
+
+
+def _read_text(args):
+    if getattr(args, "text_file", None):
+        with open(args.text_file, encoding="utf-8") as handle:
+            return handle.read()
+    if getattr(args, "text", None):
+        return args.text
+    raise VoiceError(E.INVALID_INPUT, "Give --text-file or --text.")
+
+
+def _registry(args):
+    return Registry(Store.open(args.store, args.key_file))
+
+
+def _synthesize(args, purpose):
+    registry = _registry(args)
+    if os.path.lexists(args.out) and not args.overwrite:
+        raise VoiceError(E.INVALID_INPUT, "Output file exists. Pass --overwrite to replace it.")
+    adapter = adapters.get_adapter(args.adapter)
+    job_id = jobs.submit(registry, args.id, args.language, _read_text(args), purpose,
+                         version=getattr(args, "version", None),
+                         lecture_id=getattr(args, "lecture_id", None))
+    try:
+        result = jobs.run(registry, job_id, adapter)
+    finally:
+        adapter.release()
+    jobs.deliver(registry, job_id, args.out, overwrite=args.overwrite)
+    result["delivered_to"] = args.out
+    return result
+
+
+def cmd_init(args):
+    Store.initialise(args.store, args.key_file)
+    return {"store": args.store, "key_file": args.key_file}
+
+
+def cmd_faculty_add(args):
+    _registry(args).create_faculty(args.id, args.name, args.subject, actor=args.actor)
+    return {"faculty_id": args.id}
+
+
+def cmd_enroll(args):
+    transcript = None
+    if args.transcript_file:
+        with open(args.transcript_file, encoding="utf-8") as handle:
+            transcript = handle.read()
+    registry = _registry(args)
+    version = enrollment.enroll(
+        registry, args.id, args.source, args.languages.split(","), args.scope.split(","),
+        {"evidence_ref": args.consent_ref, "expires_at": args.consent_expires,
+         "granted_at": args.consent_granted},
+        transcript=transcript, reference_language=args.reference_language,
+        denoise=args.denoise, actor=args.actor)
+    item = registry.summary(args.id)["versions"][version - 1]
+    return {"faculty_id": args.id, "version": version, "status": item["status"],
+            "reference": item["reference"]}
+
+
+def cmd_set_transcript(args):
+    with open(args.transcript_file, encoding="utf-8") as handle:
+        _registry(args).set_transcript(args.id, args.version, handle.read(), actor=args.actor)
+    return {"faculty_id": args.id, "version": args.version}
+
+
+def _lifecycle(action):
+    def command(args):
+        registry = _registry(args)
+        if action == "revoke":
+            registry.revoke(args.id, actor=args.actor, reason=args.reason)
+            return {"faculty_id": args.id, "status": "revoked"}
+        version = getattr(registry, action)(args.id, args.version, actor=args.actor,
+                                            reason=args.reason)
+        return {"faculty_id": args.id, "version": version, "action": action}
+    return command
+
+
+def cmd_show(args):
+    return _registry(args).summary(args.id)
+
+
+def cmd_list(args):
+    return _registry(args).list()
+
+
+def cmd_preview(args):
+    return _synthesize(args, "preview")
+
+
+def cmd_synthesize(args):
+    return _synthesize(args, "lecture")
+
+
+def cmd_upload(args):
+    with open(args.metadata, encoding="utf-8") as handle:
+        metadata = json.load(handle)
+    verifier = lecture.ZeroCrossingTestVerifier() if args.verifier == "test-zero-crossing" else None
+    return lecture.route_upload(_registry(args), metadata, args.media, verifier,
+                                args.allow_unverified_speaker)
+
+
+def cmd_job(args):
+    return jobs.status(_registry(args), args.job_id)
+
+
+def cmd_audit(args):
+    return _registry(args).store.audit_entries()
+
+
+def build_parser():
+    store, key_file = default_paths()
+    parser = argparse.ArgumentParser(prog="python3 -m dtvox.voice", description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--store", default=store, help="private store directory, outside Git")
+    parser.add_argument("--key-file", default=key_file, help="store key, kept apart from the store")
+    parser.add_argument("--log-level", default="WARNING")
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    def add(name, function, help_text):
+        sub = commands.add_parser(name, help=help_text)
+        sub.set_defaults(function=function)
+        return sub
+
+    add("init", cmd_init, "create the store and its key")
+    sub = add("faculty-add", cmd_faculty_add, "register a faculty member")
+    sub.add_argument("--id", required=True, help="opaque id, not a personal name")
+    sub.add_argument("--name", required=True)
+    sub.add_argument("--subject")
+    sub.add_argument("--actor")
+    sub = add("enroll", cmd_enroll, "store reference speech as a pending version")
+    sub.add_argument("--id", required=True)
+    sub.add_argument("--source", required=True, help="authorized audio or video")
+    sub.add_argument("--languages", required=True, help="comma separated, e.g. hi,mr,ml")
+    sub.add_argument("--scope", default="preview,lecture_dubbing")
+    sub.add_argument("--consent-ref", required=True, help="pointer to the consent record")
+    sub.add_argument("--consent-expires", required=True, help="ISO date")
+    sub.add_argument("--consent-granted")
+    sub.add_argument("--transcript-file")
+    sub.add_argument("--reference-language", default="en")
+    sub.add_argument("--denoise", action="store_true", help="compare denoised with untreated")
+    sub.add_argument("--actor")
+    sub = add("set-transcript", cmd_set_transcript, "set the reference transcript")
+    sub.add_argument("--id", required=True)
+    sub.add_argument("--version", type=int, required=True)
+    sub.add_argument("--transcript-file", required=True)
+    sub.add_argument("--actor")
+    for name in ("approve", "suspend", "reinstate", "revoke"):
+        sub = add(name, _lifecycle(name), name + " a profile")
+        sub.add_argument("--id", required=True)
+        if name != "revoke":
+            sub.add_argument("--version", type=int)
+        sub.add_argument("--actor", required=True)
+        sub.add_argument("--reason")
+    sub = add("show", cmd_show, "show one profile without transcripts")
+    sub.add_argument("--id", required=True)
+    add("list", cmd_list, "list faculty and version states")
+    for name, function in (("preview", cmd_preview), ("synthesize", cmd_synthesize)):
+        sub = add(name, function, "generate speech with the stored profile")
+        sub.add_argument("--id", required=True)
+        sub.add_argument("--language", required=True)
+        sub.add_argument("--text-file")
+        sub.add_argument("--text")
+        sub.add_argument("--out", required=True)
+        sub.add_argument("--overwrite", action="store_true")
+        sub.add_argument("--adapter", required=True,
+                         help="speech model adapter: " + ", ".join(adapters.available()))
+        sub.add_argument("--version", type=int)
+        sub.add_argument("--lecture-id")
+    sub = add("upload", cmd_upload, "choose the profile for an uploaded lecture")
+    sub.add_argument("--metadata", required=True, help="JSON with lecture_id, faculty_id, languages")
+    sub.add_argument("--media")
+    sub.add_argument("--verifier", choices=["test-zero-crossing"])
+    sub.add_argument("--allow-unverified-speaker", action="store_true")
+    sub = add("job", cmd_job, "show a job and whether it is still authorized")
+    sub.add_argument("--job-id", required=True)
+    add("audit", cmd_audit, "print the redacted action log")
+    return parser
+
+
+def main(argv=None):
+    args = build_parser().parse_args(argv)
+    log.configure(args.log_level.upper())
+    try:
+        result = args.function(args)
+    except VoiceError as error:
+        sys.stderr.write(json.dumps(error.as_dict()) + "\n")
+        return 3
+    except (OSError, ValueError) as error:
+        sys.stderr.write(json.dumps({"error": E.INVALID_INPUT, "message": str(error)}) + "\n")
+        return 2
+    sys.stdout.write(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
+    return 0 if not (isinstance(result, dict) and result.get("decision") == "review") else 4

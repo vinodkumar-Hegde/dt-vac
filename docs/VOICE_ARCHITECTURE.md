@@ -1,0 +1,62 @@
+# Voice profile architecture
+
+Status: local command line proof of concept. No real voice has been enrolled and no speech model is installed. The only speech adapter and speaker verifier in the repository are test doubles.
+
+## What a voice profile is
+A profile is stored reference speech plus the consent that covers it. Nothing is trained. Zero-shot speech models take the reference clip (and for some models its transcript) on every call, so "enroll once, reuse forever" means storing that clip durably and gating every use of it.
+
+Profiles do not store model internals as their source of truth. Embeddings or latents derived by one model are not portable to another, so they are optional per-adapter caches. Changing the model does not require re-enrollment.
+
+## Modules
+| Module | Role |
+|---|---|
+| `dtvox/voice/store.py` | Encrypted files, atomic writes, cross-process lock, redacted audit log |
+| `dtvox/voice/crypto.py` | AES-256-GCM, key file handling |
+| `dtvox/voice/registry.py` | Faculty records, versions, lifecycle, and `authorize()`, the single gate |
+| `dtvox/voice/quality.py` | Reference selection, silence trimming, clipping and noise measurement |
+| `dtvox/voice/enroll.py` | Audio or video to stored reference, reusing `dtvox.audio` |
+| `dtvox/voice/adapters.py` | Replaceable speech model interface and the tone test double |
+| `dtvox/voice/jobs.py` | Synthesis jobs bound to one version, cache, delivery |
+| `dtvox/voice/lecture.py` | Profile selection for an uploaded lecture, speaker check interface |
+| `dtvox/voice/cli.py` | `python3 -m dtvox.voice` |
+
+## Profile record
+One encrypted JSON record per faculty id: name, subject, and a list of versions. Each version holds status, approved languages, usage scope, consent (evidence reference, expiry), the reference (file, SHA-256, sample rate, language, transcript, quality metrics, selection window), preprocessing settings, pronunciation preferences, per-adapter model data, optional embeddings and a history of who did what.
+
+Faculty ids are opaque (for example `FAC-0001`). They appear as directory names and in the audit log, so they must never be personal names.
+
+## Lifecycle
+```
+enroll -> pending -> approve -> approved <-> suspended
+                                   |
+                     newer version approved -> superseded
+any state -> revoke -> revoked (reference speech and outputs deleted)
+```
+- A pending version can be previewed only if the consent scope includes `preview`. Lecture use needs `approved`.
+- Exactly one version is approved at a time.
+- Revocation covers every version of the faculty, deletes reference audio, transcripts and all generated audio, and leaves a tombstone so the id answers "revoked" and not "unknown". A revoked faculty id cannot be re-enrolled.
+
+## Authorization
+`Registry.authorize(faculty_id, language, purpose, version)` checks, in order: the id exists, version status, consent expiry against the current clock, usage scope, approved language. It returns the exact version or raises a `VoiceError` with a stable code. It is called:
+1. when a lecture is routed,
+2. when a job is submitted,
+3. immediately before synthesis,
+4. immediately before audio leaves the store.
+
+Generated audio is cached inside the version directory, so a revoked profile has no cached output left to deliver. Refusals are written to the audit log.
+
+## Lecture routing
+`route_upload` takes the faculty id from trusted upload metadata. Audio is used only to confirm the speaker. The result is `bound` to one version, or `review` with a reason: missing id, more than one id, unknown id, not approved, suspended, revoked, expired, language not covered, speaker mismatch, or speaker not verified. There is no nearest-voice fallback. Skipping the speaker check needs an explicit flag and is recorded.
+
+## Storage and keys
+- Store default `~/.dtvox/voice-store`, key default `~/.dtvox-keys/voice-store.key`. Override with `DTVOX_VOICE_STORE` and `DTVOX_VOICE_KEY_FILE`.
+- Initialisation refuses a store or key inside a Git checkout and refuses a key inside the store.
+- Directories are 0700, files 0600. A key readable by group or others is refused.
+- Every blob is sealed with its store path as associated data. A file copied to another faculty or version fails to open.
+- `audit.jsonl` is plaintext by design and holds only ids, action names, codes and times.
+
+## Timing interfaces (defined, not yet implemented)
+The job result reports the measured duration of generated audio. Voice activity detection, word alignment, event links, prosody and duration prediction will attach at the job level and use the existing `origin_ms` convention from `dtvox.audio`. The video clock is never changed by this package.
+
+## Service layer (later)
+The planned FastAPI routes map directly onto existing functions: `/voice/enroll` to `enroll.enroll`, `/voice/approve|suspend|revoke` to the registry, `/voice/synthesize` to `jobs.submit` and `jobs.run`, `/lectures/upload` to `lecture.route_upload`, `/jobs/{id}` to `jobs.status`. Not started.
