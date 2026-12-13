@@ -13,6 +13,17 @@ Status as of 2026-12-13. "Reported" means read from a model card or repository p
 
 The model was installed on 2026-12-13 with the project owner's approval, under `~/.dtvox/models/ZONOS3-Mini`. Files fetched: `backbone-ptq`, `zac-keep2`, `zac-encoder`, `ssl-teacher`, `spk-encoder`, `steer`. The optional `phonemize` group (GPL-3.0 espeak-ng) is not installed, and `scripts/serve_zonos3_mlx.sh` does not enable it. Its third-party notices are in the model checkout's NOTICE file and have not been reviewed in full. No weights are stored in this repository.
 
+### Speaker verifier
+The speaker encoder is part of the ZONOS3-Mini weights already listed (`gguf/spk-encoder.gguf`). Its registry entry states it was trained on VoxCeleb2 and VoxBlink2. Decision 6 below (VoxCeleb provenance) therefore applies to it.
+
+### Calibration data, stored outside the repository
+| Dataset | Source | Licence as listed | Use |
+|---|---|---|---|
+| LibriSpeech dev-clean | Hugging Face `openslr/librispeech_asr` | CC BY 4.0 | Threshold calibration only |
+| OpenSLR 63 Malayalam, female subset | Hugging Face `openslr/openslr` | CC BY-SA 4.0 | Threshold calibration only |
+
+No voice from these datasets was enrolled as a profile or used as a cloning reference.
+
 ## Candidates, not adopted
 | Model | Code | Weights | Gated | Commercial use as reported | Decision |
 |---|---|---|---|---|---|

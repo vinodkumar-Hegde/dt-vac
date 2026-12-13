@@ -123,6 +123,42 @@ By this measure Hindi and Marathi keep about as much of the voice as English gen
 ### How content was checked
 Back-transcription with Whisper large-v3 (MLX, local). It is good enough to see that Hindi and Marathi sentences are complete. It is not a pronunciation or accuracy measurement, and for Malayalam it returned text in the wrong script, so Malayalam content is unverified.
 
+## 2026-12-13 — speaker verifier calibration
+Verifier: the speaker encoder shipped with ZONOS3-Mini (`ownmect_s2`, 192-d, trained by its authors for speaker verification on VoxCeleb2 and VoxBlink2), cosine similarity between about ten-second clips. Run with `scripts/calibrate_speaker_verifier.py`. About 1.2 s per comparison on the Mac.
+
+| Set | Speakers | Clips | Same-speaker pairs | Different-speaker pairs |
+|---|---|---|---|---|
+| English read speech, LibriSpeech dev-clean, clips from different chapters where possible | 40 | 160 | 240 (150 from different sessions) | 12,480 |
+| Malayalam read speech, OpenSLR 63 female subset, one recording setup | 24 | 95 | 141 | 4,324 |
+
+Score distributions:
+
+| Set | Pair type | 1st percentile | 5th | Median | 95th | 99th |
+|---|---|---|---|---|---|---|
+| English | Same speaker, different session | 0.30 | 0.69 | 0.83 | 0.91 | 0.92 |
+| English | Different speakers | -0.13 | -0.06 | 0.11 | 0.29 | 0.36 |
+| Malayalam | Same speaker | 0.82 | 0.86 | 0.91 | 0.95 | 0.96 |
+| Malayalam | Different speakers | 0.10 | 0.17 | 0.35 | 0.52 | 0.85 |
+
+Error rates by threshold (false accept / false reject):
+
+| Threshold | English, different sessions | Malayalam |
+|---|---|---|
+| 0.40 | 0.3% / 2.0% | 33.3% / 0% |
+| 0.50 | 0.0% / 2.0% | 7.1% / 0% |
+| 0.60 | 0.0% / 3.3% | 2.7% / 0% |
+| 0.70 | 0.0% / 5.3% | 2.6% / 0% |
+| 0.80 | 0.0% / 27.3% | 2.3% / 0.7% |
+
+- English equal error rate is 2.0% at a threshold of 0.33.
+- Malayalam speakers of one gender on one recording setup score far closer to each other than the English speakers do. A threshold tuned on the English set alone would accept a third of them as each other.
+- The Malayalam false accepts stop falling at about 2.6% from 0.60 upward, with scores of 0.85 and above. That pattern suggests the same person appearing under two speaker ids in the dataset. This was not confirmed.
+- Chosen threshold: 0.60. A rejection sends the lecture to a person, so the cost of a false reject is review time.
+
+Checks with voices bundled with the model, through the command line: same voice 0.99 (bound), a different voice 0.13 (review, speaker mismatch), a recording alternating two voices gave window scores from 0.11 to 0.99 (review).
+
+Not covered by this calibration: the same person speaking English at enrollment and an Indian language later, lecture-hall audio, microphones that differ between enrollment and lecture, male Malayalam speakers, Hindi and Marathi speakers, and anyone deliberately imitating a voice. Recalibrate on the institution's own recordings before relying on the threshold.
+
 ## Not measured
 - Human judgment of naturalness, accent, voice identity or medical pronunciation in any language.
 - WER or CER against reviewed text. Any Malayalam content accuracy.

@@ -87,8 +87,32 @@ def enroll(registry, faculty_id, source, languages, scope, consent, transcript=N
                                 preprocessing=preprocessing, actor=actor)
 
 
+def _check_same_speaker(registry, faculty_id, record, data, verifier):
+    """Compare a new clip with the enrollment clip of the latest usable version."""
+    from .lecture import verify
+    from .store import Store
+    usable = [v for v in record["versions"] if v["status"] in ("approved", "pending")]
+    if not usable:
+        raise VoiceError(E.NO_APPROVED_PROFILE, "No version to compare the clip with.")
+    base = usable[-1]
+    work = tempfile.mkdtemp(prefix="dtvox-clip-")
+    try:
+        candidate = os.path.join(work, "clip.wav")
+        with open(candidate, "wb") as handle:
+            handle.write(data)
+        path = Store.blob_path(faculty_id, base["version"], base["reference"]["file"])
+        with registry.store.decrypted(path, ".wav") as reference_path:
+            detail = verify(verifier, reference_path, candidate)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    detail.update(verifier=verifier.name, threshold=verifier.threshold,
+                  match=detail["score"] >= verifier.threshold)
+    return detail
+
+
 def add_reference(registry, faculty_id, source, language, version=None, new_version=False,
-                  transcript=None, settings=None, denoise=False, actor=None):
+                  transcript=None, settings=None, denoise=False, actor=None, verifier=None,
+                  allow_speaker_mismatch=False):
     """Add a clip of the same person in another language. Returns the version.
 
     With new_version the approved version's clips and consent are carried
@@ -96,6 +120,16 @@ def add_reference(registry, faculty_id, source, language, version=None, new_vers
     """
     record = registry.get(faculty_id)
     data, reference, _ = prepare_reference(source, transcript, language, settings, denoise)
+    speaker_match = None
+    if verifier is not None:
+        detail = _check_same_speaker(registry, faculty_id, record, data, verifier)
+        if not detail["match"] and not allow_speaker_mismatch:
+            registry._audit("reference_refused", faculty_id, code=E.SPEAKER_MISMATCH,
+                            language=language, actor=actor)
+            raise VoiceError(E.SPEAKER_MISMATCH, "The clip does not match the enrolled voice "
+                             "(score %.2f, threshold %.2f)." % (detail["score"],
+                                                               detail["threshold"]), review=True)
+        speaker_match = dict(detail, overridden=not detail["match"])
     if new_version:
         version = registry.derive_version(faculty_id, version, actor=actor)
     elif version is None:
@@ -104,5 +138,6 @@ def add_reference(registry, faculty_id, source, language, version=None, new_vers
             raise VoiceError(E.INVALID_TRANSITION, "No pending version. Use new_version to "
                              "start one from the approved version.")
         version = pending[-1]
-    registry.add_reference(faculty_id, version, data, reference, actor=actor)
+    registry.add_reference(faculty_id, version, data, reference, actor=actor,
+                           speaker_match=speaker_match)
     return version

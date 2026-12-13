@@ -31,6 +31,7 @@ MISSING_FACULTY_ID = "missing_faculty_id"
 AMBIGUOUS_FACULTY = "ambiguous_faculty"
 SPEAKER_MISMATCH = "speaker_mismatch"
 SPEAKER_UNVERIFIED = "speaker_unverified"
+MULTIPLE_SPEAKERS = "multiple_speakers"
 # Enrollment and synthesis
 INVALID_INPUT = "invalid_input"
 REFERENCE_QUALITY = "reference_quality"

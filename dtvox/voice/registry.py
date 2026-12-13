@@ -161,11 +161,13 @@ class Registry:
             self._audit("enrolled", faculty_id, version=number, actor=actor)
         return number
 
-    def add_reference(self, faculty_id, version, reference_wav, reference, actor=None):
+    def add_reference(self, faculty_id, version, reference_wav, reference, actor=None,
+                      speaker_match=None):
         """Add a clip in another language to a pending version.
 
-        The clip must be the same person under the same consent. That is the
-        enrolling person's responsibility: nothing here verifies the speaker.
+        The clip must be the same person under the same consent. enroll.py
+        checks the speaker when a verifier is given and passes the outcome in
+        speaker_match. Without one the clip is stored as "not_checked".
         """
         language = reference.get("language")
         if language not in LANGUAGES:
@@ -182,7 +184,8 @@ class Registry:
                                  % language)
             name = reference_file(language)
             self.store.write(Store.blob_path(faculty_id, version, name), reference_wav)
-            clips[language] = dict(reference, file=name, speaker_match="not_checked",
+            clips[language] = dict(reference, file=name,
+                                   speaker_match=speaker_match or "not_checked",
                                    sha256=hashlib.sha256(reference_wav).hexdigest())
             item["history"].append({"at": self.now().isoformat(), "actor": actor,
                                     "action": "reference_added", "language": language})

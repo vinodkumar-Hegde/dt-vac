@@ -50,6 +50,27 @@ class ZeroCrossingTestVerifier(SpeakerVerifier):
         return 1 - abs(a - b) / max(a, b, 1e-9)
 
 
+def verify(verifier, reference_path, candidate_path):
+    """Score details from any verifier: at least {'score': float}."""
+    if hasattr(verifier, "compare"):
+        return verifier.compare(reference_path, candidate_path)
+    return {"score": round(verifier.score(reference_path, candidate_path), 4)}
+
+
+def get_verifier(name):
+    if name in (None, "", "none"):
+        return None
+    if name == ZeroCrossingTestVerifier.name:
+        return ZeroCrossingTestVerifier()
+    from .speaker import Zonos3SpeakerVerifier
+    if name == Zonos3SpeakerVerifier.name:
+        return Zonos3SpeakerVerifier()
+    raise VoiceError(E.INVALID_INPUT, "Unknown speaker verifier '%s'." % name)
+
+
+VERIFIERS = ("test-zero-crossing", "zonos3-ownmect-s2")
+
+
 def _review(registry, lecture_id, code, message, **fields):
     registry._audit("lecture_review", fields.get("faculty_id") or "-", code=code,
                     lecture_id=lecture_id)
@@ -93,12 +114,21 @@ def route_upload(registry, metadata, media_path=None, verifier=None,
                 return _review(registry, lecture_id, E.INVALID_INPUT, str(error),
                                faculty_id=faculty_id)
             reference = Store.blob_path(faculty_id, version, "reference.wav")
-            with registry.store.decrypted(reference, ".wav") as reference_path:
-                score = verifier.score(reference_path, candidate)
+            try:
+                with registry.store.decrypted(reference, ".wav") as reference_path:
+                    detail = verify(verifier, reference_path, candidate)
+            except VoiceError as error:
+                return _review(registry, lecture_id, error.code, str(error),
+                               faculty_id=faculty_id)
         finally:
             shutil.rmtree(work, ignore_errors=True)
-        speaker = {"checked": True, "verifier": verifier.name, "score": round(score, 4),
-                   "threshold": verifier.threshold, "test_double": verifier.is_test_double}
+        score = detail["score"]
+        speaker = dict(detail, checked=True, verifier=verifier.name,
+                       threshold=verifier.threshold, test_double=verifier.is_test_double)
+        if not detail.get("consistent", True):
+            return _review(registry, lecture_id, E.MULTIPLE_SPEAKERS,
+                           "Parts of the lecture do not sound like one speaker.",
+                           faculty_id=faculty_id, speaker=speaker)
         if score < verifier.threshold:
             return _review(registry, lecture_id, E.SPEAKER_MISMATCH,
                            "The lecture speaker does not match the enrolled voice.",

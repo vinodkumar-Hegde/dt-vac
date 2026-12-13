@@ -3,12 +3,13 @@
 ## Blocked on inputs or decisions
 - No authorized faculty recording has been supplied. No real person's voice has been enrolled. The only real-model runs used a voice bundled with the model.
 - Malayalam from an English reference is improved but not solved. With alignment-guarded decoding and retries, 11 of 12 test sentences produced a take the model accepted, and the failure was flagged. Nobody has listened to them. A reference clip in an Indian language works better (10 of 10 with a bundled Hindi voice), so a short Hindi or Malayalam clip from each faculty member is worth collecting. Profiles now accept one clip per language.
-- An added clip is not checked to be the same speaker as the enrollment clip. It is stored with `speaker_match: not_checked`, and the approver is the only safeguard until a speaker verifier exists.
+- An added clip is checked against the enrollment clip only when a verifier is named (`--verifier` or `DTVOX_SPEAKER_VERIFIER`). Otherwise it is stored as `not_checked`. The check compares clips in two different languages, which the calibration did not cover, so a genuine clip may be refused. `--allow-speaker-mismatch` stores it anyway and records the override.
+- The speaker threshold (0.60) comes from read English and read Malayalam speech, not from lectures. See BENCHMARKS.md for what it does not cover. It is not a defence against deliberate imitation or synthetic speech.
+- Lecture checks score up to five ten-second windows. A second speaker who talks only briefly can be missed.
 - The fallback order between Indian languages (Hindi first) rests on one small measurement and should be revisited with real voices.
 - Hindi and Marathi produced complete sentences in a small test (two sentences each, one voice). Accent, naturalness and medical pronunciation have not been judged by anyone.
 - Commercial adoption of ZONOS3-Mini still needs the licence decisions in MODEL_LICENSES.md.
 - Hindi, Marathi and Malayalam text used in tests is sample text written for testing. It has not been reviewed by native medical reviewers.
-- No real speaker verifier is installed. Without one, lecture routing sends every upload to review unless the override flag is used.
 
 ## Speech model limits seen so far
 - `embedding` voice mode fails for Indian languages with an English reference. Only `reference` mode is usable.

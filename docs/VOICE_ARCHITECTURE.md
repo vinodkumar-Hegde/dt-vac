@@ -50,6 +50,9 @@ Generated audio is cached inside the version directory, so a revoked profile has
 ## Lecture routing
 `route_upload` takes the faculty id from trusted upload metadata. Audio is used only to confirm the speaker. The result is `bound` to one version, or `review` with a reason: missing id, more than one id, unknown id, not approved, suspended, revoked, expired, language not covered, speaker mismatch, or speaker not verified. There is no nearest-voice fallback. Skipping the speaker check needs an explicit flag and is recorded.
 
+## Speaker verification
+`dtvox/voice/speaker.py` scores a recording against the enrollment clip with the model's speaker encoder, run in the model's environment through `scripts/zonos3_embed.py`. A long recording is cut into up to five speech-dense windows spread across it. The decision uses the median window score against the threshold, and windows that disagree strongly are treated as more than one speaker. It is used in three places: lecture routing, adding a reference clip, and the read-only `verify` command. Any verifier with `score` or `compare` can be substituted.
+
 ## Storage and keys
 - Store default `~/.dtvox/voice-store`, key default `~/.dtvox-keys/voice-store.key`. Override with `DTVOX_VOICE_STORE` and `DTVOX_VOICE_KEY_FILE`.
 - Initialisation refuses a store or key inside a Git checkout and refuses a key inside the store.

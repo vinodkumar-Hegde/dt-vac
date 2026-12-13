@@ -209,3 +209,31 @@ Limitations
 Next
 - When available: a Hindi or Malayalam clip from the authorized faculty member, then listening review of Malayalam words.
 - A real speaker verifier to check added clips against the enrollment clip.
+
+## 2026-12-13 — development — real speaker verifier
+Status: complete and calibrated on public read speech. Not yet calibrated on lectures or on one person speaking two languages.
+
+Files
+- dtvox/voice/speaker.py — `Zonos3SpeakerVerifier`: windows across a recording, median score, consistency check.
+- scripts/zonos3_embed.py — embedding helper run in the model environment. scripts/calibrate_speaker_verifier.py — calibration on any folder of clips.
+- dtvox/voice/lecture.py — verifier registry, `multiple_speakers` review reason, verifier failures go to review.
+- dtvox/voice/enroll.py, registry.py — added clips are checked against the enrollment clip when a verifier is given. dtvox/voice/cli.py — `verify`, `--verifier` on `upload` and `add-reference`, `DTVOX_SPEAKER_VERIFIER`.
+- tests/test_speaker.py, docs, PLAN.md and its reference copy.
+
+Test command and measured result
+- `.venv/bin/python -m unittest discover -s tests -v` — 115 tests pass, about 27 s, including one test on the installed encoder. Without cryptography: 72 pass, 43 skipped.
+- Calibration: English (40 speakers, different sessions) equal error rate 2.0%. At the chosen threshold of 0.60: 0.0% false accepts, 3.3% false rejects. Malayalam (24 female speakers, one setup): 2.7% false accepts, 0% false rejects, and a threshold of 0.40 would have given 33% false accepts.
+- Command line on the benchmark profile: same bundled voice 0.995 bound, other voice 0.13 sent to review, no verifier sent to review.
+
+Decisions
+- Reuse the encoder already installed with the speech model. No new model download.
+- Threshold set above the English equal-error point because same-gender speakers on one setup score much closer. False rejects cost review time only.
+- Without a named verifier behaviour is unchanged: lectures go to review as unverified, clips are stored as not checked.
+
+Limitations
+- Calibration data is read speech from public datasets, stored outside the repository. See docs/BENCHMARKS.md for the uncovered cases.
+- A genuine clip in another language may be refused. The override is explicit and recorded.
+
+Next
+- Calibrate on authorized institutional recordings when available, including English and Hindi clips from the same person.
+- Still open: independent Malayalam content check, listening review, JSONL event validation from M1, service layer.

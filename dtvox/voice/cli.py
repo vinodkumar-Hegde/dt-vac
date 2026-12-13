@@ -90,7 +90,8 @@ def cmd_add_reference(args):
     version = enrollment.add_reference(
         registry, args.id, args.source, args.language, version=args.version,
         new_version=args.new_version, transcript=transcript, denoise=args.denoise,
-        actor=args.actor)
+        actor=args.actor, verifier=lecture.get_verifier(args.verifier),
+        allow_speaker_mismatch=args.allow_speaker_mismatch)
     item = registry.summary(args.id)["versions"][version - 1]
     return {"faculty_id": args.id, "version": version, "status": item["status"],
             "reference_languages": sorted({item["reference"]["language"]}
@@ -136,9 +137,39 @@ def cmd_synthesize(args):
 def cmd_upload(args):
     with open(args.metadata, encoding="utf-8") as handle:
         metadata = json.load(handle)
-    verifier = lecture.ZeroCrossingTestVerifier() if args.verifier == "test-zero-crossing" else None
-    return lecture.route_upload(_registry(args), metadata, args.media, verifier,
+    return lecture.route_upload(_registry(args), metadata, args.media,
+                                lecture.get_verifier(args.verifier),
                                 args.allow_unverified_speaker)
+
+
+def cmd_verify(args):
+    """Score only. Decides nothing and changes nothing."""
+    import shutil
+    import tempfile
+    from ..audio import extract_audio
+    registry = _registry(args)
+    record = registry.get(args.id)
+    usable = [v for v in record["versions"] if v["status"] in ("approved", "pending")
+              and (args.version is None or v["version"] == args.version)]
+    if not usable:
+        raise VoiceError(E.NO_APPROVED_PROFILE, "No usable version to compare with.")
+    item = usable[-1]
+    verifier = lecture.get_verifier(args.verifier)
+    work = tempfile.mkdtemp(prefix="dtvox-verify-")
+    try:
+        candidate = os.path.join(work, "candidate.wav")
+        extract_audio(args.media, candidate)
+        path = Store.blob_path(args.id, item["version"], item["reference"]["file"])
+        with registry.store.decrypted(path, ".wav") as reference_path:
+            detail = lecture.verify(verifier, reference_path, candidate)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+    detail.update(faculty_id=args.id, version=item["version"], verifier=verifier.name,
+                  threshold=verifier.threshold, match=detail["score"] >= verifier.threshold,
+                  test_double=verifier.is_test_double)
+    registry._audit("speaker_verified", args.id, version=item["version"],
+                    verifier=verifier.name, match=detail["match"])
+    return detail
 
 
 def cmd_job(args):
@@ -191,6 +222,11 @@ def build_parser():
                      help="carry the approved version forward into a new pending version")
     sub.add_argument("--transcript-file")
     sub.add_argument("--denoise", action="store_true")
+    sub.add_argument("--verifier", choices=lecture.VERIFIERS,
+                     default=os.environ.get("DTVOX_SPEAKER_VERIFIER"),
+                     help="check the clip is the enrolled speaker")
+    sub.add_argument("--allow-speaker-mismatch", action="store_true",
+                     help="store the clip even if the check fails (recorded)")
     sub.add_argument("--actor")
     sub = add("set-transcript", cmd_set_transcript, "set the reference transcript")
     sub.add_argument("--id", required=True)
@@ -223,8 +259,15 @@ def build_parser():
     sub = add("upload", cmd_upload, "choose the profile for an uploaded lecture")
     sub.add_argument("--metadata", required=True, help="JSON with lecture_id, faculty_id, languages")
     sub.add_argument("--media")
-    sub.add_argument("--verifier", choices=["test-zero-crossing"])
+    sub.add_argument("--verifier", choices=lecture.VERIFIERS,
+                     default=os.environ.get("DTVOX_SPEAKER_VERIFIER"))
     sub.add_argument("--allow-unverified-speaker", action="store_true")
+    sub = add("verify", cmd_verify, "score a recording against the enrolled voice")
+    sub.add_argument("--id", required=True)
+    sub.add_argument("--media", required=True)
+    sub.add_argument("--version", type=int)
+    sub.add_argument("--verifier", choices=lecture.VERIFIERS,
+                     default=os.environ.get("DTVOX_SPEAKER_VERIFIER") or "zonos3-ownmect-s2")
     sub = add("job", cmd_job, "show a job and whether it is still authorized")
     sub.add_argument("--job-id", required=True)
     add("audit", cmd_audit, "print the redacted action log")

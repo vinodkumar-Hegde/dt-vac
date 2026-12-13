@@ -69,5 +69,17 @@ Then use `--adapter zonos3-mini` in place of `test-tone`:
 
 The adapter accepts only a loopback address (`DTVOX_ZONOS3_URL`, default `http://127.0.0.1:1919`). `DTVOX_ZONOS3_SPEAKER_MODE` selects `reference` (default) or `embedding`. Expect about 5 GB of memory in use and a peak near 17 GB on the first request. The script turns on alignment-guarded decoding for the target languages (`LACI_LANGUAGES` overrides the list). Check `review_flags` in every result: an empty list means the model accepted its own alignment, not that a person has approved the audio. See BENCHMARKS.md for what does and does not work.
 
+## 6. Speaker verification
+Uses the speaker encoder from the model checkout in section 5. The model server does not need to be running.
+
+    export DTVOX_SPEAKER_VERIFIER=zonos3-ownmect-s2
+    $V verify --id FAC-0001 --media /private/path/lecture2.mp4      # score only, changes nothing
+    $V upload --metadata lecture.json --media /private/path/lecture2.mp4
+    $V add-reference --id FAC-0001 --source hindi_clip.wav --language hi --new-version --actor admin1
+
+With the variable set, `upload` binds a lecture only when its speech matches the enrolled voice, and `add-reference` refuses a clip that does not match. Mismatch, mixed voices, no speech, or an unavailable encoder all go to review. `DTVOX_SPEAKER_THRESHOLD` overrides the threshold of 0.60. To calibrate on your own recordings, arrange clips as `clips/<speaker>/<session>__<n>.wav` and run:
+
+    .venv/bin/python scripts/calibrate_speaker_verifier.py clips/
+
 ## Windows WSL2 with an RTX 4060
 Not yet tested. The model's CUDA server exposes the same HTTP API, so the adapter should work unchanged, but the reference encoder alone is 4 GB and the Mac peak was 17 GB, so fitting 8 GB of VRAM is doubtful and must be measured. The store uses POSIX permissions and `fcntl`, so keep it on the Linux filesystem, not under `/mnt/c`.
