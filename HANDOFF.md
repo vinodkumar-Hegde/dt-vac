@@ -136,7 +136,7 @@ Files
 - Model and weights live in ~/.dtvox/models/ZONOS3-Mini, outside the repository. Nothing from them is committed.
 
 Test command and measured result
-- `.venv/bin/python -m unittest discover -s tests -v` — 96 tests pass, about 14 s. Without cryptography: 66 pass, 30 skipped.
+- `.venv/bin/python -m unittest discover -s tests -v` — 96 tests pass, about 14 s. Without cryptography: 65 pass, 31 skipped.
 - Real run, each synthesis a new process after one enrollment: Hindi and Marathi, two sentences each, complete on the first attempt, 11 to 12 s of audio generated in 1.7 to 2.0 s. Malayalam sentence 1 needed a retry, sentence 2 failed three attempts and was flagged.
 - Memory 5.1 GB steady, 17 GB peak. Full tables in docs/BENCHMARKS.md.
 
