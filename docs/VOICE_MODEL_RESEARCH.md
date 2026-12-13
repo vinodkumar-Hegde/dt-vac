@@ -4,6 +4,8 @@ Survey date 2026-12-13. Goal: one English reference recording of a consenting le
 
 How to read this: facts were collected from model cards, repositories and Hugging Face API responses through a page-summarising tool. Licence files were not opened and read in full. Nothing here has been run. Treat every row as a lead to confirm, not a finding.
 
+Update 2026-12-13: ZONOS3-Mini has since been installed and run. Measured results are in BENCHMARKS.md and supersede the guesses here: Hindi and Marathi worked from an English reference in `reference` mode, Malayalam was unstable, `embedding` mode failed.
+
 ## Findings
 1. No candidate is confirmed on all four needs together: commercially usable licence, all three languages, Apple Silicon support, and documented cloning from an English reference.
 2. Cloning into an Indian language from an English-only reference is not documented for any model. Where sources comment, they warn of accent carry-over or advise a same-language reference [10][17][19]. This must be measured in the pilot, and a short reference in each target language may turn out to be necessary.

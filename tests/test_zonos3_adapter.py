@@ -12,6 +12,7 @@ from tests.test_voice import tone_wav
 
 class FakeModel(http.server.BaseHTTPRequestHandler):
     requests = []
+    durations = []
     fail = False
 
     def log_message(self, *args):
@@ -26,7 +27,8 @@ class FakeModel(http.server.BaseHTTPRequestHandler):
         if FakeModel.fail:
             return self._send(400, b'{"detail": "bad language"}', "application/json")
         with tempfile.TemporaryDirectory() as directory:
-            wav = tone_wav(Path(directory) / "o.wav", 300, seconds=1, rate=44100)
+            seconds = FakeModel.durations.pop(0) if FakeModel.durations else 1
+            wav = tone_wav(Path(directory) / "o.wav", 300, seconds=seconds, rate=44100)
             self._send(200, wav.read_bytes(), "audio/wav",
                        {"X-Seed": str(payload["seed"]), "X-Decoder": "keep2_plain"})
 
@@ -54,6 +56,7 @@ class Zonos3AdapterTest(unittest.TestCase):
 
     def setUp(self):
         FakeModel.requests.clear()
+        FakeModel.durations.clear()
         FakeModel.fail = False
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -67,11 +70,11 @@ class Zonos3AdapterTest(unittest.TestCase):
     def test_request_carries_reference_language_and_stable_seed(self):
         adapter = self.adapter()
         out = self.dir / "out.wav"
-        extra = adapter.synthesize("नमस्ते", "hi", self.reference, None, out)
-        again = adapter.synthesize("नमस्ते", "hi", self.reference, None, self.dir / "o2.wav")
+        extra = adapter.synthesize("नमस्ते दोस्तों", "hi", self.reference, None, out)
+        again = adapter.synthesize("नमस्ते दोस्तों", "hi", self.reference, None, self.dir / "o2.wav")
         sent = FakeModel.requests[0]
         self.assertEqual((sent["language"], sent["stream"], sent["format"], sent["speaker_mode"]),
-                         ("hi", False, "wav", "embedding"))
+                         ("hi", False, "wav", "reference"))
         self.assertEqual(base64.b64decode(sent["speaker_audio_base64"]),
                          self.reference.read_bytes())
         self.assertEqual(extra["seed"], again["seed"])
@@ -79,9 +82,24 @@ class Zonos3AdapterTest(unittest.TestCase):
         self.assertTrue(out.read_bytes().startswith(b"RIFF"))
         self.assertTrue(adapter.health())
 
+    def test_truncated_audio_is_retried_with_the_next_seed(self):
+        text = "x" * 60  # needs 2.4 to 15 s to be plausible
+        FakeModel.durations.extend([1, 1, 5])
+        extra = self.adapter().synthesize(text, "ml", self.reference, None, self.dir / "o.wav")
+        self.assertEqual([a["plausible"] for a in extra["attempts"]], [False, False, True])
+        seeds = [r["seed"] for r in FakeModel.requests]
+        self.assertEqual(seeds, [seeds[0], seeds[0] + 1, seeds[0] + 2])
+        self.assertEqual(extra["seed"], seeds[2])
+
+    def test_retries_stop_and_keep_the_last_attempt(self):
+        FakeModel.durations.extend([1, 1, 1, 1])
+        extra = self.adapter().synthesize("x" * 60, "ml", self.reference, None, self.dir / "o.wav")
+        self.assertEqual(len(extra["attempts"]), 3)
+        self.assertFalse(extra["attempts"][-1]["plausible"])
+
     def test_mode_is_part_of_the_revision(self):
         self.assertNotEqual(self.adapter().revision,
-                            self.adapter(speaker_mode="reference").revision)
+                            self.adapter(speaker_mode="embedding").revision)
         from dtvox.voice.errors import VoiceError
         with self.assertRaises(VoiceError):
             self.adapter(speaker_mode="other")

@@ -36,7 +36,7 @@ This creates `~/.dtvox/voice-store` and the key `~/.dtvox-keys/voice-store.key`.
     $V revoke --id FAC-0001 --actor admin1 --reason "consent withdrawn"
     $V audit
 
-Each command is a new process, so every `synthesize` after `enroll` is a reuse of the stored profile. `test-tone` produces tones, not speech. It exists to exercise the workflow until a speech model adapter is approved.
+Each command is a new process, so every `synthesize` after `enroll` is a reuse of the stored profile. `test-tone` produces tones, not speech. It exercises the workflow without a model. Section 5 sets up real speech.
 
 Use `--text-file` for real text so it does not enter shell history. Exit codes: 0 success, 2 bad input, 3 refused, 4 sent to review.
 
@@ -44,5 +44,27 @@ Use `--text-file` for real text so it does not enter shell history. Exit codes: 
 
     {"lecture_id": "LECTURE-2", "faculty_id": "FAC-0001", "languages": ["hi", "mr", "ml"]}
 
+## 5. Speech model (ZONOS3-Mini, Apple Silicon)
+The model runs as a local server in its own environment, outside this repository. About 7.6 GB of disk. Needs uv and Python 3.12.
+
+    mkdir -p ~/.dtvox/models && cd ~/.dtvox/models
+    git clone https://github.com/Zyphra/ZONOS3-Mini.git && cd ZONOS3-Mini
+    git checkout 77a3bafdeb2eb2b99d1c15d2bf3339b6062bfc74
+    git submodule update --init --depth 1 third_party/fusealign-multilingual
+    uv sync --locked --package zonos3-mlx
+    .venv/bin/hf download Zyphra/ZONOS3-Mini --revision 2921b8821772b0bd10a04456863d21abf9d2f283 \
+        --include 'gguf/backbone-ptq.gguf' 'gguf/spk-encoder.gguf' 'gguf/ssl-teacher.gguf' \
+        'gguf/zac-encoder.gguf' 'gguf/zac-keep2.gguf' 'gguf/steer.gguf' --local-dir servers/ggml
+
+Start it from this repository and leave it running in its own terminal:
+
+    scripts/serve_zonos3_mlx.sh
+
+Then use `--adapter zonos3-mini` in place of `test-tone`:
+
+    $V synthesize --id FAC-0001 --language hi --text-file hi.txt --adapter zonos3-mini --out hi.wav
+
+The adapter accepts only a loopback address (`DTVOX_ZONOS3_URL`, default `http://127.0.0.1:1919`). `DTVOX_ZONOS3_SPEAKER_MODE` selects `reference` (default) or `embedding`. Expect about 5 GB of memory in use and a peak near 17 GB on the first request. Check `review_flags` in every result. See BENCHMARKS.md for what does and does not work.
+
 ## Windows WSL2 with an RTX 4060
-Not yet tested. The code detects nothing GPU-specific yet because no model is installed. The store uses POSIX permissions and `fcntl`, so keep it on the Linux filesystem, not under `/mnt/c`.
+Not yet tested. The model's CUDA server exposes the same HTTP API, so the adapter should work unchanged, but the reference encoder alone is 4 GB and the Mac peak was 17 GB, so fitting 8 GB of VRAM is doubtful and must be measured. The store uses POSIX permissions and `fcntl`, so keep it on the Linux filesystem, not under `/mnt/c`.

@@ -49,19 +49,21 @@ def _require_loopback(url):
 class Zonos3Adapter(Adapter):
     """Zero-shot speech in the reference voice. No transcript needed.
 
-    speaker_mode 'embedding' conditions on a speaker embedding of the clip.
-    'reference' continues from the encoded clip itself. They can differ in
-    voice similarity and in how much of the reference language's accent
-    carries over, so the mode is part of the revision and of the cache key.
+    speaker_mode 'reference' (default) continues from the encoded clip itself.
+    'embedding' conditions on a speaker embedding of the clip. Measured on
+    2026-12-13 with an English reference: 'embedding' mode dropped most Hindi,
+    Marathi and Malayalam text, 'reference' mode kept it. See
+    docs/BENCHMARKS.md. The mode is part of the revision and the cache key.
     """
 
     name = "zonos3-mini"
     languages = tuple(LANGUAGE_CODES)
     requires_transcript = False
+    max_attempts = 3
 
     def __init__(self, url=None, speaker_mode=None, timeout=900):
         self.url = _require_loopback(url or os.environ.get("DTVOX_ZONOS3_URL") or DEFAULT_URL)
-        self.speaker_mode = speaker_mode or os.environ.get("DTVOX_ZONOS3_SPEAKER_MODE") or "embedding"
+        self.speaker_mode = speaker_mode or os.environ.get("DTVOX_ZONOS3_SPEAKER_MODE") or "reference"
         if self.speaker_mode not in SPEAKER_MODES:
             raise VoiceError(E.INVALID_INPUT, "speaker mode must be one of: "
                              + ", ".join(SPEAKER_MODES))
@@ -100,23 +102,37 @@ class Zonos3Adapter(Adapter):
         digest = hashlib.sha256(("%s\x1f%s" % (language, text)).encode()).digest()
         return int.from_bytes(digest[:4], "big") & 0x7FFFFFFF
 
-    def synthesize(self, text, language, reference_path, reference_text, output_path):
-        with open(reference_path, "rb") as handle:
-            reference = base64.b64encode(handle.read()).decode()
-        seed = self.seed_for(text, language)
+    def _generate(self, text, language, reference, seed):
         body, headers = self._request("/v2/generate", {
             "text": text, "language": LANGUAGE_CODES[language], "stream": False,
             "format": "wav", "seed": seed, "speaker_audio_base64": reference,
             "speaker_mode": self.speaker_mode})
         if body[:4] != b"RIFF":
             raise VoiceError(MODEL_ERROR, "The speech model did not return WAV audio.")
-        with open(output_path, "wb") as handle:
-            handle.write(body)
-        quality.read_wav(output_path)  # mono 16-bit, or refuse
-        lowered = {k.lower(): v for k, v in headers.items()}
-        return {"seed": int(lowered.get("x-seed", seed)), "decoder": lowered.get("x-decoder"),
-                "speaker_mode": self.speaker_mode, "weights": WEIGHTS_REVISION,
-                "code": CODE_REVISION}
+        return body, {k.lower(): v for k, v in headers.items()}
+
+    def synthesize(self, text, language, reference_path, reference_text, output_path):
+        """Generate, retrying with the next seed when the audio is too short or
+        too long to hold the text. The last attempt is kept either way and the
+        job flags it for review."""
+        with open(reference_path, "rb") as handle:
+            reference = base64.b64encode(handle.read()).decode()
+        first = self.seed_for(text, language)
+        attempts = []
+        for offset in range(self.max_attempts):
+            seed = (first + offset) & 0x7FFFFFFF
+            body, headers = self._generate(text, language, reference, seed)
+            with open(output_path, "wb") as handle:
+                handle.write(body)
+            rate, samples = quality.read_wav(output_path)  # mono 16-bit, or refuse
+            duration_ms = len(samples) * 1000 // rate
+            ok = quality.plausible_duration(text, duration_ms)
+            attempts.append({"seed": seed, "duration_ms": duration_ms, "plausible": ok})
+            if ok:
+                break
+        return {"seed": attempts[-1]["seed"], "decoder": headers.get("x-decoder"),
+                "speaker_mode": self.speaker_mode, "attempts": attempts,
+                "weights": WEIGHTS_REVISION, "code": CODE_REVISION}
 
 
 register(Zonos3Adapter.name, Zonos3Adapter)

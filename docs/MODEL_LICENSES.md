@@ -8,12 +8,15 @@ Status as of 2026-12-13. "Reported" means read from a model card or repository p
 | cryptography | 51.0.1 | Apache-2.0 or BSD-3-Clause | Store encryption |
 | FFmpeg | 9.0.2 (Homebrew) | LGPL or GPL depending on build | Called as a separate program |
 
-No model weights are installed or downloaded by this repository.
+| ZONOS3-Mini code | `77a3baf` | MIT (LICENSE file read, GitHub reports MIT) | Local speech server, own environment outside the repository |
+| ZONOS3-Mini weights | `2921b88`, GGUF files | Apache-2.0 per Hugging Face metadata | Speech synthesis |
+
+The model was installed on 2026-12-13 with the project owner's approval, under `~/.dtvox/models/ZONOS3-Mini`. Files fetched: `backbone-ptq`, `zac-keep2`, `zac-encoder`, `ssl-teacher`, `spk-encoder`, `steer`. The optional `phonemize` group (GPL-3.0 espeak-ng) is not installed, and `scripts/serve_zonos3_mlx.sh` does not enable it. Its third-party notices are in the model checkout's NOTICE file and have not been reviewed in full. No weights are stored in this repository.
 
 ## Candidates, not adopted
 | Model | Code | Weights | Gated | Commercial use as reported | Decision |
 |---|---|---|---|---|---|
-| ZONOS3-Mini `2921b88` | MIT | Apache-2.0 | No | Permitted. Training data undisclosed | Pending |
+| ZONOS3-Mini `2921b88` | MIT | Apache-2.0 | No | Permitted. Training data undisclosed | Installed for evaluation. Commercial adoption still needs the decisions below |
 | Maya 2 Native `87a83ef` | Apache-2.0 | Apache-2.0 | No | Permitted. Training data undisclosed | Pending, hardware |
 | IndicF5 `fb652a9` | None stated | MIT on card, CC-BY-NC lineage | Yes | Unclear | Hold |
 | OmniVoice `3fc979d` | Apache-2.0 | CC-BY-NC | No | Not permitted | Excluded unless research-only use is approved |

@@ -275,6 +275,22 @@ class Jobs(VoiceCase):
         self.assertEqual(first["output"], second["output"])
         self.assertTrue(first["adapter"]["test_double"])
         self.assertNotIn("text", first)
+        self.assertEqual(first["review_flags"], [])
+
+    def test_audio_too_short_for_its_text_is_flagged(self):
+        from dtvox.voice import jobs
+        from dtvox.voice.adapters import ToneTestAdapter
+
+        class Truncating(ToneTestAdapter):
+            name = "test-truncating"
+
+            def synthesize(self, text, language, reference_path, reference_text, output_path):
+                return super().synthesize(text[:3], language, reference_path, None, output_path)
+
+        self.enroll()
+        job_id = jobs.submit(self.registry, "FAC-0001", "ml", "a sentence that needs time")
+        result = jobs.run(self.registry, job_id, Truncating())
+        self.assertEqual(result["review_flags"], ["implausible_duration"])
 
     def test_revocation_blocks_queued_finished_and_cached_work(self):
         from dtvox.voice import jobs

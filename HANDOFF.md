@@ -123,3 +123,38 @@ Blocked
 Next
 - After the licence decision: add the real adapter and speaker verifier behind the existing interfaces and record latency and memory in docs/BENCHMARKS.md.
 - Independent of that: JSONL event validation (still open from M1), and applying pronunciation preferences in the adapter interface.
+
+## 2026-12-13 — development — voice profiles V3, first real speech
+Status: real speech generated on the Mac through the profile workflow. Works for Hindi and Marathi in a small test. Malayalam is not reliable. No faculty voice involved: the reference was a voice bundled with the model.
+
+Files
+- dtvox/voice/zonos3.py — adapter `zonos3-mini`, a loopback-only HTTP client for a locally served ZONOS3-Mini. Stable seed per text, retry on implausible duration.
+- dtvox/voice/quality.py, jobs.py — speaking-rate guard. Jobs report `chars_per_second` and `review_flags`.
+- scripts/serve_zonos3_mlx.sh — starts the model server without the optional GPL component.
+- tests/test_zonos3_adapter.py (fake local server, no model needed), additions to tests/test_voice.py.
+- docs updated: BENCHMARKS, LOCAL_SETUP, MODEL_LICENSES, KNOWN_LIMITATIONS, VOICE_MODEL_RESEARCH. PLAN.md and its reference copy.
+- Model and weights live in ~/.dtvox/models/ZONOS3-Mini, outside the repository. Nothing from them is committed.
+
+Test command and measured result
+- `.venv/bin/python -m unittest discover -s tests -v` — 96 tests pass, about 14 s. Without cryptography: 66 pass, 30 skipped.
+- Real run, each synthesis a new process after one enrollment: Hindi and Marathi, two sentences each, complete on the first attempt, 11 to 12 s of audio generated in 1.7 to 2.0 s. Malayalam sentence 1 needed a retry, sentence 2 failed three attempts and was flagged.
+- Memory 5.1 GB steady, 17 GB peak. Full tables in docs/BENCHMARKS.md.
+
+Decisions
+- Model runs as a separate local server in its own environment. The adapter uses only the standard library, and the same HTTP API exists for CUDA, so WSL2 should need no adapter change.
+- Default voice mode is `reference`. `embedding` mode dropped most Indian language text with an English reference.
+- Output that is too short or long for its text is retried with the next seed, then flagged. It is still delivered, with the flag, so a reviewer can listen.
+
+Limitations
+- Two sentences per language, one reference voice, unreviewed text. Content checked only by Whisper back-transcription, which could not read the Malayalam output at all.
+- No human has listened for accent, naturalness, identity or pronunciation.
+- The speaker similarity figures use the model's own encoder.
+
+Blocked
+- V5: an authorized English faculty recording with a consent reference, reviewed text, and native listeners.
+- Commercial adoption: the licence decisions in docs/MODEL_LICENSES.md.
+
+Next
+- Malayalam: test a Malayalam reference clip, the model's alignment-guarded decoding (needs its per-language heads), and Maya 2 Native or IndicF5 as comparisons if approved.
+- Add a recognition-based content check so wrong words at a plausible length are caught.
+- Calibrate a speaker verifier (V4) and measure memory on the RTX 4060.

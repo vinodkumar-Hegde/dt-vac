@@ -25,8 +25,8 @@ Prove that one authorized enrollment can be reused for every later lecture. Foll
 
 - V1 — Profile store and workflow. Done 2026-12-13 with test doubles. Encrypted versioned profiles keyed by faculty id, consent scope and expiry, preview, approval, suspension, revocation, job binding, lecture routing, command line, restart and revocation tests.
 - V2 — Model survey and licence record. Done 2026-12-13 as desk research. Nothing run. Owner decisions pending.
-- V3 — First real speech adapter. Blocked on a licence decision. Install the approved model in an isolated environment, pin its revision, detect MPS, CUDA or CPU at run time, record latency, peak memory and runtime per audio minute.
-- V4 — Real speaker verifier. Blocked on the same decision. Replace the test double and set the threshold from measured same-speaker and different-speaker scores.
+- V3 — First real speech adapter. Done 2026-12-13 on the Mac with ZONOS3-Mini through a local MLX server. Hindi and Marathi complete from an English reference in a small test. Malayalam unstable. See docs/BENCHMARKS.md. Open: Malayalam, WSL2 and RTX 4060 memory, alignment-guarded decoding, a recognition-based content check.
+- V4 — Real speaker verifier. Not started. The model's speaker encoder separated same-voice from other-voice clips in a first look (0.35 to 0.57 against 0.12 to 0.15) but is not calibrated. Replace the test double and set the threshold from measured same-speaker and different-speaker scores.
 - V5 — First authorized voice. Blocked on an authorized English recording with consent evidence, and reviewed Hindi, Marathi and Malayalam text. Enroll once, restart, synthesize different text per language, route a second lecture automatically. Measure speaker similarity, naturalness, medical pronunciation, WER or CER and timing per language. Test whether an English-only reference is sufficient.
 - V6 — Service layer. FastAPI /api/v1 routes over the existing functions, with authentication and roles. After the command line pilot succeeds.
 - Later languages: Telugu, then Tamil, Kannada, Bengali and Gujarati, each after separate validation.

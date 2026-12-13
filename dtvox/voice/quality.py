@@ -124,3 +124,23 @@ def check(metrics, settings=None):
     if metrics["peak_dbfs"] < -20:
         warnings.append("quiet_recording")
     return warnings
+
+
+# Speaking rate bounds in written characters per second, spaces excluded.
+# Measured complete outputs on 2026-12-13 ran at 9 to 13. Truncated ones ran above 30.
+MIN_CHARS_PER_SECOND = 4.0
+MAX_CHARS_PER_SECOND = 25.0
+
+
+def speaking_rate(text, duration_ms):
+    characters = sum(1 for c in text if not c.isspace())
+    return characters / max(duration_ms / 1000.0, 0.001)
+
+
+def plausible_duration(text, duration_ms):
+    """False when audio is too short or long to contain the text.
+
+    A cheap guard against dropped or looping speech. Passing it does not show
+    the words are right. That needs recognition or a listener.
+    """
+    return MIN_CHARS_PER_SECOND <= speaking_rate(text, duration_ms) <= MAX_CHARS_PER_SECOND
