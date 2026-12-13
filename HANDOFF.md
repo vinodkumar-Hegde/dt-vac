@@ -71,3 +71,18 @@ Next
 - Claude, proposed branch claude/m1-transcribe: faster-whisper transcription and WhisperX word alignment on the extracted WAV, written as word JSONL on the timeline. This is the first step needing pip packages and model downloads, so pin versions and model revisions, check licences, and confirm with the owner before installing.
 - Codex on codex/m1-events: unchanged from the previous entry. source_ms can be taken directly from word times when origin_ms is 0.
 - M0 private annotations are still pending.
+
+## 2026-12-13 — development — review fixes for output safety and event ids
+Status: complete. Three defects from independent review fixed, each with regression tests.
+
+- dtvox/probe.py: `--out` is checked before probing and refused when it reaches the source by any route (same path, equivalent path, symlink, chained symlink, hard link). Output is written to a temporary file and moved into place.
+- dtvox/audio.py: the WAV and its JSON sidecar are both validated before any processing. An existing sidecar is no longer replaced without `--overwrite`. Both are staged as temporary files and appear only when the whole extraction succeeds. A failed run removes its temporary files and leaves earlier outputs untouched.
+- timing.py: event ids must be unique across all events. Duplicate silent events, and a silent event sharing an id with a spoken one, are now rejected.
+- New dtvox/safeio.py holds the shared path checks and staged writes. New tests/test_regressions.py.
+
+Test command and measured result
+- `python3 -m unittest discover -s tests -v` — 58 tests, all pass, about 3.6 s (43 earlier tests unchanged, 15 new). macOS arm64, Python 3.13.12 and 3.12.11, FFmpeg 9.0.2.
+
+Limitations
+- The checks run before work starts. A path swapped for a link to the source while ffmpeg is running is not detected, though the final move replaces a link and does not write through it.
+- `python3 -m dtvox.probe --out` replaces an earlier probe output without asking, as before. Only the source is protected there.

@@ -1,10 +1,13 @@
 """Score manually matched priority concepts using original media time in ms."""
 def assess(events, tolerance_ms=500):
     errors = {}
+    seen = set()
     for event in events:
         key = event["id"]
-        if key in errors:
+        # Ids must be unique across every event, silent ones included.
+        if key in seen:
             raise ValueError("Duplicate concept id")
+        seen.add(key)
         source, dubbed = event["source_ms"], event.get("dub_ms")
         if source is None:
             if dubbed is not None:

@@ -22,7 +22,7 @@ import shutil
 import sys
 import wave
 
-from . import log
+from . import log, safeio
 from .probe import ProbeError, _run, _stream_start, probe_container
 from .timeline import parse_fraction, seconds_to_ms
 
@@ -79,50 +79,61 @@ def build_command(source, target, stream_index, origin_ms, sample_rate=SAMPLE_RA
 
 def extract_audio(source, target, stream_index=None, sample_rate=SAMPLE_RATE,
                   max_leading_silence_ms=MAX_LEADING_SILENCE_MS, overwrite=False,
-                  ffmpeg="ffmpeg", ffprobe="ffprobe"):
-    """Write a mono 16-bit WAV on the timeline and return its description."""
+                  ffmpeg="ffmpeg", ffprobe="ffprobe", sidecar=None):
+    """Write a mono 16-bit WAV on the timeline and return its description.
+
+    sidecar, when given, receives the description as JSON. Both output paths
+    are validated before any processing, and both appear only if the whole
+    extraction succeeds.
+    """
     source, target = os.fspath(source), os.fspath(target)
     name = os.path.basename(source)
     if not os.path.isfile(source):
         raise AudioError("Input is not a file: " + name)
-    if os.path.exists(target):
-        if os.path.samefile(source, target):
-            raise AudioError("Output would overwrite the source")
-        if not overwrite:
-            raise AudioError("Output exists. Pass overwrite to replace it: "
-                             + os.path.basename(target))
+    outputs = [target] + ([os.fspath(sidecar)] if sidecar else [])
+    try:
+        safeio.check_outputs(source, outputs, overwrite)
+    except safeio.OutputPathError as error:
+        raise AudioError(str(error)) from None
     if shutil.which(ffmpeg) is None or shutil.which(ffprobe) is None:
         raise AudioError("ffmpeg and ffprobe are required. Install FFmpeg and retry.")
 
     logger.info("audio_extract_started", extra={"file": name})
     try:
-        container = probe_container(source, ffprobe)
-        stream = pick_audio_stream(container.get("streams") or [], stream_index)
-        start = _stream_start(stream, parse_fraction(stream.get("time_base")))
-        start_ms = seconds_to_ms(start)
-        origin_ms = choose_origin_ms(start_ms, max_leading_silence_ms)
-        _run(build_command(source, target, stream["index"], origin_ms, sample_rate, ffmpeg),
-             timeout=7200)
-    except ProbeError as error:
+        with safeio.staged(outputs) as temporaries:
+            container = probe_container(source, ffprobe)
+            stream = pick_audio_stream(container.get("streams") or [], stream_index)
+            start = _stream_start(stream, parse_fraction(stream.get("time_base")))
+            start_ms = seconds_to_ms(start)
+            origin_ms = choose_origin_ms(start_ms, max_leading_silence_ms)
+            _run(build_command(source, temporaries[0], stream["index"], origin_ms,
+                               sample_rate, ffmpeg), timeout=7200)
+            with wave.open(temporaries[0], "rb") as handle:
+                samples, rate, channels = (handle.getnframes(), handle.getframerate(),
+                                           handle.getnchannels())
+            if rate != sample_rate or channels != 1 or samples == 0:
+                raise AudioError("Unexpected WAV written: %d Hz, %d channels, %d samples"
+                                 % (rate, channels, samples))
+            result = {
+                "schema": SCHEMA,
+                "source": {"name": name, "stream_index": stream["index"],
+                           "codec": stream.get("codec_name"),
+                           "sample_rate": (int(stream["sample_rate"])
+                                           if stream.get("sample_rate") else None),
+                           "channels": stream.get("channels"), "start_ms": start_ms},
+                "wav": {"name": os.path.basename(target), "sample_rate": rate,
+                        "channels": channels, "samples": samples,
+                        "duration_ms": samples * 1000 // rate},
+                "origin_ms": origin_ms,
+                "mapping": "timeline_ms = origin_ms + wav_ms",
+                "end_ms": origin_ms + samples * 1000 // rate,
+            }
+            if sidecar:
+                with open(temporaries[1], "w", encoding="utf-8") as handle:
+                    json.dump(result, handle, indent=2)
+                    handle.write("\n")
+    except (ProbeError, safeio.OutputPathError, wave.Error, OSError) as error:
         raise AudioError(str(error)) from None
-
-    with wave.open(target, "rb") as handle:
-        samples, rate, channels = handle.getnframes(), handle.getframerate(), handle.getnchannels()
-    if rate != sample_rate or channels != 1 or samples == 0:
-        raise AudioError("Unexpected WAV written: %d Hz, %d channels, %d samples"
-                         % (rate, channels, samples))
-    result = {
-        "schema": SCHEMA,
-        "source": {"name": name, "stream_index": stream["index"],
-                   "codec": stream.get("codec_name"),
-                   "sample_rate": int(stream["sample_rate"]) if stream.get("sample_rate") else None,
-                   "channels": stream.get("channels"), "start_ms": start_ms},
-        "wav": {"name": os.path.basename(target), "sample_rate": rate, "channels": channels,
-                "samples": samples, "duration_ms": samples * 1000 // rate},
-        "origin_ms": origin_ms,
-        "mapping": "timeline_ms = origin_ms + wav_ms",
-        "end_ms": origin_ms + samples * 1000 // rate,
-    }
     logger.info("audio_extract_finished", extra={
         "file": name, "stream_index": stream["index"], "source_start_ms": start_ms,
         "origin_ms": origin_ms, "duration_ms": result["wav"]["duration_ms"]})
@@ -141,13 +152,11 @@ def main(argv=None):
     args = parser.parse_args(argv)
     log.configure(args.log_level.upper())
     try:
-        result = extract_audio(args.input, args.out, args.stream, overwrite=args.overwrite)
+        extract_audio(args.input, args.out, args.stream, overwrite=args.overwrite,
+                      sidecar=args.out + ".json")
     except AudioError as error:
         logger.error("audio_extract_failed", extra={"reason": str(error)})
         return 2
-    with open(args.out + ".json", "w", encoding="utf-8") as handle:
-        json.dump(result, handle, indent=2)
-        handle.write("\n")
     return 0
 
 

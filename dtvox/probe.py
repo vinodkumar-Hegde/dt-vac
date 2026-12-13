@@ -13,7 +13,7 @@ import subprocess
 import sys
 from fractions import Fraction
 
-from . import log
+from . import log, safeio
 from .timeline import (
     FrameTimeline,
     build_frame_timeline,
@@ -314,16 +314,20 @@ def main(argv=None):
     args = parser.parse_args(argv)
     log.configure(args.log_level.upper())
     try:
+        if args.out:
+            # Checked before probing: --out must never replace the recording.
+            safeio.check_outputs(args.input, [args.out], overwrite=True)
         inventory = probe(args.input, args.ffprobe, args.frames)
-    except ProbeError as error:
+        text = json.dumps(inventory, indent=None if args.frames else 2)
+        if args.out:
+            with safeio.staged([args.out]) as (temporary,):
+                with open(temporary, "w", encoding="utf-8") as handle:
+                    handle.write(text + "\n")
+        else:
+            sys.stdout.write(text + "\n")
+    except (ProbeError, safeio.OutputPathError, OSError) as error:
         logger.error("probe_failed", extra={"reason": str(error)})
         return 2
-    text = json.dumps(inventory, indent=None if args.frames else 2)
-    if args.out:
-        with open(args.out, "w", encoding="utf-8") as handle:
-            handle.write(text + "\n")
-    else:
-        sys.stdout.write(text + "\n")
     return 0
 
 
