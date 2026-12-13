@@ -303,7 +303,7 @@ Test command and measured result
 - `.venv/bin/python -m unittest discover -s tests -v` — 163 tests pass, about 65 s, including one real transcription. Plain `python3`: 94 pass, 69 skipped.
 - Word error rate 2.79% with the small model on 200 LibriSpeech utterances, 3.8 times real time on CPU.
 - Timing on an assembled 259 s lecture with a 500 ms audio offset: first-word onset median error 20 to 72 ms depending on how the reference onset is defined, 29 of 30 within 100 ms at the strictest reference. Details and caveats in docs/BENCHMARKS.md.
-- The `large-v3-turbo` comparison was still running at commit time.
+- `large-v3-turbo` on the same set: 2.09% word error rate, 1.1 times real time while sharing the CPU with other runs. Its speed needs a clean re-measurement.
 
 Decisions
 - ASR runs in its own environment and is called as a subprocess, like the speech model and speaker encoder.

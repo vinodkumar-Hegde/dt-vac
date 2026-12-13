@@ -187,12 +187,14 @@ What this does and does not show:
 ## 2026-12-13 — M1 transcription and word timing
 faster-whisper 1.2.1 and WhisperX 3.8.6 on the Mac CPU (int8), English, wav2vec2 base alignment model. Speech: LibriSpeech dev-clean, read audiobook English from 40 speakers. This is clean read speech, not lectures, and has no medical vocabulary.
 
+The larger model made 95 errors against 127 for `small` on the same 4,554 words. On clean speech that gain is modest for roughly three times the compute. Whether it matters more on lecture audio and medical terms is untested, and that is the comparison that should decide the default.
+
 Word accuracy, 200 utterances (5 per speaker, 27.6 minutes, 4,554 words), simple text normalisation:
 
 | Model | Word error rate | Speed |
 |---|---|---|
 | `small` | 2.79% | 3.8 times real time |
-| `large-v3-turbo` | run not finished when this was written | |
+| `large-v3-turbo` | 2.09% | 1.1 times real time, measured while other benchmarks and tests shared the CPU, so the true figure is higher |
 
 Timing, through `python3 -m dtvox.transcribe` with `small`. A 259 s test lecture was assembled from 30 utterances at known positions with 1.5 s gaps, with the audio track starting 500 ms late in the container. Reference onsets come from signal level in each clean utterance, so they depend on the threshold used:
 
