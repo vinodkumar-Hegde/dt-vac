@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DT-VOX Studio</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #1b1f24; --muted: #5d6673; --line: #dfe3e8;
+    --accent: #2457c5; --accent-ink: #ffffff; --ok: #1a7f4b; --warn: #a15c00; --bad: #b3261e;
+    --ok-bg: #e3f4ea; --warn-bg: #fff1d6; --bad-bg: #fde7e5; --seg: #7da2ec; --now: #2457c5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171b; --panel: #1d2127; --ink: #e8ebef; --muted: #9aa4b1; --line: #2e343c;
+      --accent: #7da2ec; --accent-ink: #0e1626; --ok: #6fd39b; --warn: #f0b860; --bad: #f2928b;
+      --ok-bg: #173526; --warn-bg: #3a2c10; --bad-bg: #40201d; --seg: #47649f; --now: #a9c3f5;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center;
+           padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  h2 { font-size: 15px; margin: 0 0 8px; font-weight: 650; }
+  .sub { color: var(--muted); font-size: 13px; }
+  .pills { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .pill { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line);
+          white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: transparent; }
+  .pill.bad { background: var(--bad-bg); color: var(--bad); border-color: transparent; }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 16px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
+  button, select, .file { font: inherit; border-radius: 7px; border: 1px solid var(--line);
+          padding: 7px 13px; background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  button.link { border: 0; background: none; color: var(--accent); padding: 0; }
+  #drop { border: 2px dashed var(--line); border-radius: 10px; padding: 26px; text-align: center; }
+  #drop.over { border-color: var(--accent); }
+  progress { width: 220px; height: 8px; vertical-align: middle; }
+  .grid { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+  @media (max-width: 980px) { .grid { grid-template-columns: 1fr; } }
+  video { width: 100%; max-height: 60vh; background: #000; border-radius: 8px; display: block; }
+  .facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px 16px; margin: 0; }
+  .facts div { min-width: 0; }
+  .facts dt { color: var(--muted); font-size: 12px; }
+  .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  .note { font-size: 13px; padding: 8px 11px; border-radius: 7px; margin-top: 8px; }
+  .note.warn { background: var(--warn-bg); color: var(--warn); }
+  .note.bad { background: var(--bad-bg); color: var(--bad); }
+  .note.ok { background: var(--ok-bg); color: var(--ok); }
+  #strip { position: relative; height: 34px; background: var(--bg); border: 1px solid var(--line);
+           border-radius: 6px; cursor: pointer; overflow: hidden; margin-top: 10px; }
+  #strip .seg { position: absolute; top: 5px; bottom: 5px; background: var(--seg); border-radius: 3px; min-width: 2px; }
+  #strip .seg.fits, #strip .seg.runs_into_pause { background: var(--ok); }
+  #strip .seg.pace_adjusted { background: var(--warn); }
+  #strip .seg.review { background: var(--bad); }
+  #strip .seg.skip { opacity: .3; }
+  #head { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--now); pointer-events: none; }
+  .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  #segments { max-height: 62vh; overflow: auto; border: 1px solid var(--line); border-radius: 8px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600;
+       font-size: 12.5px; color: var(--muted); padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.now td { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+  td.t { white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--muted); cursor: pointer; }
+  td.t:hover { color: var(--accent); text-decoration: underline; }
+  textarea { width: 100%; min-height: 44px; font: inherit; padding: 5px 7px; border-radius: 6px;
+             border: 1px solid var(--line); background: var(--bg); color: var(--ink); resize: vertical; }
+  .tag { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; white-space: nowrap; display: inline-block; margin-top: 3px; }
+  .tag.ok { background: var(--ok-bg); color: var(--ok); } .tag.warn { background: var(--warn-bg); color: var(--warn); }
+  .tag.bad { background: var(--bad-bg); color: var(--bad); }
+  .hidden { display: none !important; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+  .tabs button.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+  ul.plain { margin: 6px 0 0; padding-left: 18px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>DT-VOX Studio</h1>
+    <div class="sub">Local page for trying one lecture. Files stay on this computer.</div>
+  </div>
+  <div class="pills" id="pills"></div>
+</header>
+
+<main>
+  <section class="card" id="uploadCard">
+    <h2>1. Choose a lecture video</h2>
+    <div id="drop">
+      <div>Drop a video file here, or</div>
+      <div style="margin-top:10px"><label class="file">Choose file<input id="file" type="file" accept="video/*,.mp4,.mov,.mkv,.m4v" hidden></label></div>
+      <div class="sub" style="margin-top:10px">The original file is copied into a private folder and is never changed.</div>
+      <div id="uploading" class="hidden" style="margin-top:12px"><progress id="upBar" max="100" value="0"></progress> <span id="upText"></span></div>
+      <div id="upError" class="note bad hidden"></div>
+    </div>
+    <div id="recent" class="sub" style="margin-top:10px"></div>
+  </section>
+
+  <div id="work" class="hidden" style="display:grid; gap:16px">
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="lecName" style="margin:0"></h2>
+        <div class="row"><button id="another">Choose another lecture</button><button id="remove">Delete this lecture</button></div>
+      </div>
+      <dl class="facts" id="facts" style="margin-top:12px"></dl>
+      <div id="warnings"></div>
+    </section>
+
+    <div class="grid">
+      <section class="card">
+        <div class="tabs" id="players"></div>
+        <video id="video" controls preload="metadata"></video>
+        <div id="strip"><div id="head"></div></div>
+        <div class="legend" id="legend"></div>
+        <div class="sub" style="margin-top:8px" id="playerNote"></div>
+      </section>
+
+      <section class="card">
+        <h2>2. Transcribe the English speech</h2>
+        <div class="row">
+          <select id="model">
+            <option value="small">Faster model (small)</option>
+            <option value="large-v3-turbo">More accurate model (large-v3-turbo, slower)</option>
+          </select>
+          <button class="primary" id="transcribe">Transcribe</button>
+          <span id="trStatus" class="sub"></span>
+        </div>
+        <div class="sub" style="margin-top:6px">Finds every spoken word and when it was said, then groups words into speech segments between the lecturer's pauses. This is machine output and has not been reviewed.</div>
+
+        <h2 style="margin-top:18px">3. Create a dubbed version</h2>
+        <div class="row">
+          <select id="lang"></select>
+          <select id="voice"></select>
+          <button id="saveTr" class="hidden">Save translations</button>
+          <button class="primary" id="dubBtn">Create dub</button>
+        </div>
+        <div id="dubHelp" class="sub" style="margin-top:6px"></div>
+        <div id="voiceHelp"></div>
+        <div id="dubStatus"></div>
+      </section>
+    </div>
+
+    <section class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 style="margin:0">Speech segments</h2>
+        <span class="sub" id="segCount"></span>
+      </div>
+      <div class="sub" style="margin:4px 0 10px">Click a time to jump there. The row being spoken is highlighted while the video plays.</div>
+      <div id="segments"><table><thead><tr><th>Time</th><th>English (transcribed)</th><th id="trHead">Translation</th><th>Dub result</th></tr></thead><tbody id="rows"></tbody></table></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const api = async (path, options) => {
+  const response = await fetch("/api" + path, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || ("Request failed (" + response.status + ")"));
+  return body;
+};
+const post = (path, data) => api(path, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data || {})});
+const clock = ms => { const s = Math.floor(ms / 1000), m = Math.floor(s / 60);
+  return m + ":" + String(s % 60).padStart(2, "0") + "." + String(Math.floor(ms % 1000 / 100)); };
+const el = (tag, props, ...children) => { const node = Object.assign(document.createElement(tag), props || {});
+  for (const child of children) node.append(child); return node; };
+
+let status = null, lecture = null, player = "original", poll = null;
+
+const OUTCOME = {
+  fits: ["ok", "Fits its slot"], runs_into_pause: ["ok", "Runs into the next pause"],
+  pace_adjusted: ["warn", "Sped up slightly"], review_too_long: ["bad", "Too long, needs shorter text"],
+  review_no_room: ["bad", "No room, needs shorter text"],
+};
+
+async function refreshStatus() {
+  status = await api("/status");
+  const pills = $("pills"); pills.replaceChildren();
+  const pill = (ok, text, kind) => pills.append(el("span", {className: "pill " + (kind || (ok ? "ok" : "bad")), textContent: text}));
+  pill(status.transcription_ready, status.transcription_ready ? "Transcription ready" : "Transcription not installed");
+  pill(status.speech_model.ready, status.speech_model.ready ? "Speech model running" : "Speech model not running");
+  pill(status.profiles.length > 0, status.profiles.length + " approved voice profile" + (status.profiles.length === 1 ? "" : "s"), status.profiles.length ? "ok" : "warn");
+  if (lecture) renderDubControls();
+}
+
+async function listRecent() {
+  const {lectures} = await api("/lectures");
+  const box = $("recent"); box.replaceChildren();
+  if (!lectures.length) return;
+  box.append("Earlier uploads: ");
+  lectures.slice(0, 8).forEach((item, index) => {
+    if (index) box.append(" · ");
+    box.append(el("button", {className: "link", textContent: item.name + " (" + clock(item.duration_ms) + ")", onclick: () => open(item.id)}));
+  });
+}
+
+function upload(file) {
+  $("upError").classList.add("hidden"); $("uploading").classList.remove("hidden");
+  const request = new XMLHttpRequest(), form = new FormData();
+  form.append("media", file);
+  request.upload.onprogress = e => { if (e.lengthComputable) { $("upBar").value = 100 * e.loaded / e.total;
+    $("upText").textContent = e.loaded < e.total ? Math.round(100 * e.loaded / e.total) + "% copied" : "Reading the video…"; } };
+  request.onload = () => { $("uploading").classList.add("hidden");
+    let body = {}; try { body = JSON.parse(request.responseText); } catch (e) {}
+    if (request.status === 200) open(body.id);
+    else { $("upError").textContent = body.error || "The upload failed."; $("upError").classList.remove("hidden"); } };
+  request.onerror = () => { $("uploading").classList.add("hidden"); $("upError").textContent = "The upload failed."; $("upError").classList.remove("hidden"); };
+  request.open("POST", "/api/lectures"); request.send(form);
+}
+
+async function open(id) {
+  lecture = await api("/lectures/" + id);
+  player = "original";
+  $("uploadCard").classList.add("hidden"); $("work").classList.remove("hidden");
+  $("video").src = "/api/lectures/" + id + "/video";
+  render();
+  schedule();
+}
+
+function schedule() {
+  clearInterval(poll);
+  poll = setInterval(async () => {
+    if (!lecture) return;
+    const busy = isBusy();
+    if (!busy) return;
+    const fresh = await api("/lectures/" + lecture.id);
+    const typed = collectTranslations();
+    lecture = fresh;
+    render(typed);
+    if (!isBusy()) refreshStatus();
+  }, 1500);
+}
+const stepBusy = step => step && (step.status === "queued" || step.status === "running");
+const isBusy = () => stepBusy(lecture.transcript) || Object.keys(lecture).some(k => k.startsWith("dub_") && stepBusy(lecture[k]));
+
+function render(typed) {
+  const p = lecture.probe;
+  $("lecName").textContent = lecture.name;
+  const facts = $("facts"); facts.replaceChildren();
+  const fact = (label, value) => facts.append(el("div", null, el("dt", {textContent: label}), el("dd", {textContent: value})));
+  fact("Length", clock(p.duration_ms));
+  fact("Picture", p.video.width + " × " + p.video.height + ", " + p.video.codec);
+  fact("Frames", p.video.frames.toLocaleString());
+  fact("Frame timing", p.video.timing === "variable" ? "Variable (" + p.video.min_frame_ms + " to " + p.video.max_frame_ms + " ms)" : "Constant (" + p.video.min_frame_ms + " ms)");
+  fact("Sound", p.audio ? p.audio.codec + ", " + p.audio.sample_rate + " Hz" : "No audio track");
+  fact("Sound starts", p.audio ? (p.audio.offset_from_video_ms === 0 ? "With the picture" : p.audio.offset_from_video_ms + " ms after the picture") : "–");
+  const warnings = $("warnings"); warnings.replaceChildren();
+  p.warnings.forEach(w => warnings.append(el("div", {className: "note warn", textContent: w.message})));
+
+  // step 2
+  const t = lecture.transcript, estimate = Math.max(20, Math.round(p.duration_ms / 1000 / 3.5 + 15));
+  $("transcribe").disabled = stepBusy(t) || !status.transcription_ready || !p.audio;
+  $("transcribe").textContent = t.status === "done" ? "Transcribe again" : "Transcribe";
+  $("trStatus").textContent =
+    !p.audio ? "This video has no sound to transcribe." :
+    !status.transcription_ready ? "The transcription tools are not installed on this computer." :
+    stepBusy(t) ? "Working… a " + clock(p.duration_ms) + " lecture takes roughly " + (estimate < 90 ? estimate + " seconds" : Math.round(estimate / 60) + " minutes") + "." :
+    t.status === "failed" ? "Failed: " + t.message :
+    t.status === "done" ? t.words + " words in " + t.segments + " segments, took " + Math.round(t.elapsed_s) + " s." : "";
+
+  renderPlayers(); renderDubControls(); renderRows(typed); renderStrip();
+}
+
+function renderPlayers() {
+  const tabs = $("players"); tabs.replaceChildren();
+  const done = Object.keys(lecture.dubs || {}).filter(l => (lecture["dub_" + l] || {}).status === "done");
+  if (player !== "original" && !done.includes(player)) player = "original";
+  const tab = (key, label) => tabs.append(el("button", {textContent: label, className: player === key ? "on" : "", onclick: () => switchPlayer(key)}));
+  tab("original", "Original");
+  done.forEach(l => tab(l, "Dubbed: " + status.languages[l]));
+  const report = player !== "original" ? lecture["dub_" + player] : null;
+  $("playerNote").textContent = report && report.video
+    ? "Checked: the picture in this dubbed file is identical to the original (" + report.video.frames.toLocaleString() + " frames, same compressed data and same frame times). Only the sound was replaced."
+    : "This is your original file, unchanged.";
+}
+function switchPlayer(key) {
+  const video = $("video"), at = video.currentTime, playing = !video.paused;
+  player = key;
+  video.src = "/api/lectures/" + lecture.id + "/video" + (key === "original" ? "" : "?language=" + key) ;
+  video.addEventListener("loadedmetadata", () => { video.currentTime = at; if (playing) video.play(); }, {once: true});
+  renderPlayers(); renderRows(collectTranslations()); renderStrip();
+}
+
+function renderDubControls() {
+  const lang = $("lang"), voice = $("voice"), keepLang = lang.value, keepVoice = voice.value;
+  lang.replaceChildren(); voice.replaceChildren();
+  const profile = status.profiles.find(p => p.faculty_id === keepVoice) || status.profiles[0];
+  status.profiles.forEach(p => voice.append(el("option", {value: p.faculty_id, textContent: "Voice: " + p.faculty_id + (p.demo ? " (model's sample voice)" : "")})));
+  if (profile) voice.value = profile.faculty_id;
+  const allowed = profile ? profile.languages : ["en", "hi", "mr", "ml"];
+  ["en", "hi", "mr", "ml", "te", "ta", "kn", "bn", "gu"].filter(l => allowed.includes(l))
+    .forEach(l => lang.append(el("option", {value: l, textContent: l === "en" ? "English (re-voice the transcript)" : status.languages[l]})));
+  if ([...lang.options].some(o => o.value === keepLang)) lang.value = keepLang;
+  const l = lang.value, english = l === "en";
+  $("saveTr").classList.toggle("hidden", english);
+  $("trHead").textContent = english ? "Translation (not needed for English)" : status.languages[l] + " text (type or paste)";
+  $("dubHelp").textContent = english
+    ? "Speaks the transcribed English again in the chosen voice, placed at the original times. This shows the timing without needing a translation."
+    : "Automatic translation is not built yet. Type or paste " + status.languages[l] + " text for the segments you want, save, then create the dub. Segments left empty stay silent.";
+  const help = $("voiceHelp"); help.replaceChildren();
+  if (!status.profiles.length) {
+    const box = el("div", {className: "note warn"});
+    box.append("No approved voice profile exists yet. A lecturer's own voice needs their recorded consent and is enrolled separately. To try the steps now you can use the speech model's own sample voice. ");
+    box.append(el("button", {textContent: "Add the sample voice", onclick: async e => { e.target.disabled = true;
+      try { await post("/demo-voice"); await refreshStatus(); } catch (err) { alert(err.message); e.target.disabled = false; } }}));
+    help.append(box);
+  } else if (profile && profile.demo) {
+    help.append(el("div", {className: "note warn", textContent: "This is the speech model's sample voice, not the lecturer's. The dub will not sound like the person in the video."}));
+  }
+  const step = lecture["dub_" + l], ready = lecture.transcript.status === "done";
+  $("dubBtn").disabled = !ready || !status.profiles.length || !status.speech_model.ready || stepBusy(step);
+  const box = $("dubStatus"); box.replaceChildren();
+  if (!ready) box.append(el("div", {className: "sub", textContent: "Transcribe first."}));
+  else if (!status.speech_model.ready) box.append(el("div", {className: "note bad", textContent: "The speech model is not running, so no speech can be generated."}));
+  else if (stepBusy(step)) box.append(el("div", {className: "note warn", textContent: "Generating speech… " + (step.total ? step.done + " of " + step.total + " segments" : "starting")}));
+  else if (step && step.status === "failed") box.append(el("div", {className: "note bad", textContent: "Failed: " + step.message}));
+  else if (step && step.status === "done") {
+    const s = step.summary, lines = [];
+    lines.push(s.placed + " of " + s.segments + " segments placed" + (s.max_onset_error_ms != null ? ", each starting within " + s.max_onset_error_ms + " ms of the original" : "") + ".");
+    if (s.pace_adjusted) lines.push(s.pace_adjusted + " sped up slightly to fit.");
+    if (s.not_placed.length) lines.push(s.not_placed.length + " left silent because the speech was too long for its slot.");
+    if (s.flagged_by_model.length) lines.push(s.flagged_by_model.length + " flagged by the speech model as possibly incomplete.");
+    if (step.skipped_without_text) lines.push(step.skipped_without_text + " had no text and stay silent.");
+    const note = el("div", {className: "note " + (s.complete && !s.flagged_by_model.length ? "ok" : "warn")});
+    note.append(el("ul", {className: "plain"}, ...lines.map(text => el("li", {textContent: text}))));
+    box.append(note);
+  }
+}
+
+function collectTranslations() {
+  const texts = {};
+  document.querySelectorAll("#rows textarea").forEach(area => { texts[area.dataset.id] = area.value; });
+  return {language: document.querySelector("#rows")?.dataset.language, texts};
+}
+
+function renderRows(typed) {
+  const rows = $("rows"), l = $("lang").value || "en", english = l === "en";
+  const saved = (lecture.translations || {})[l] || {};
+  const keep = typed && typed.language === l ? typed.texts : {};
+  const shown = player !== "original" ? player : l;
+  const report = lecture["dub_" + shown], byId = {};
+  if (report && report.status === "done") report.segments.forEach(s => byId[s.id] = s);
+  rows.dataset.language = l; rows.replaceChildren();
+  $("segCount").textContent = lecture.segments.length ? lecture.segments.length + " segments" : "Nothing transcribed yet";
+  lecture.segments.forEach(segment => {
+    const time = el("td", {className: "t", textContent: clock(segment.start_ms) + " – " + clock(segment.end_ms), onclick: () => { $("video").currentTime = segment.start_ms / 1000; $("video").play(); }});
+    const english_cell = el("td", {textContent: segment.text});
+    if (segment.flags && segment.flags.length) english_cell.append(el("div", null, el("span", {className: "tag warn", textContent: segment.flags.includes("time_interpolated") ? "Some word times estimated" : "Timing uncertain"})));
+    const middle = el("td");
+    if (english) middle.append(el("span", {className: "sub", textContent: "–"}));
+    else { const area = el("textarea", {value: keep[segment.id] ?? saved[segment.id] ?? "", lang: l});
+      area.dataset.id = segment.id; middle.append(area); }
+    const result = el("td"), entry = byId[segment.id];
+    if (entry) {
+      const [kind, label] = OUTCOME[entry.status] || ["warn", entry.status];
+      result.append(el("span", {className: "tag " + kind, textContent: label}));
+      if (entry.placed) result.append(el("div", {className: "sub", textContent: "Speech " + (entry.speech_ms / 1000).toFixed(1) + " s in a " + ((entry.end_ms - entry.start_ms) / 1000).toFixed(1) + " s slot"}));
+      if ((entry.review_flags || []).length) result.append(el("div", null, el("span", {className: "tag warn", textContent: "Check: may be incomplete"})));
+    } else if (report && report.status === "done") result.append(el("span", {className: "sub", textContent: "No text"}));
+    const row = el("tr", null, time, english_cell, middle, result);
+    row.dataset.start = segment.start_ms; row.dataset.end = segment.end_ms;
+    rows.append(row);
+  });
+}
+
+function renderStrip() {
+  const strip = $("strip"), total = lecture.probe.duration_ms;
+  strip.querySelectorAll(".seg").forEach(n => n.remove());
+  const shown = player !== "original" ? player : null;
+  const report = shown && lecture["dub_" + shown], byId = {};
+  if (report && report.status === "done") report.segments.forEach(s => byId[s.id] = s);
+  lecture.segments.forEach(segment => {
+    let cls = "seg", end = segment.end_ms;
+    if (shown) { const e = byId[segment.id];
+      if (!e) cls += " skip"; else if (!e.placed) cls += " review"; else { cls += " " + e.status; end = e.placed_end_ms; } }
+    strip.append(el("div", {className: cls, style: "left:" + 100 * segment.start_ms / total + "%;width:" + 100 * (end - segment.start_ms) / total + "%"}));
+  });
+  const legend = $("legend"); legend.replaceChildren();
+  const key = (color, text) => legend.append(el("span", null, el("i", {style: "background:var(" + color + ")"}), text));
+  if (!lecture.segments.length) legend.append("After transcription, each block on this bar is a stretch of speech. Gaps are pauses.");
+  else if (!shown) { key("--seg", "Original speech"); legend.append("Gaps are pauses, for example silent writing."); }
+  else { key("--ok", "Dubbed speech placed"); key("--warn", "Sped up to fit"); key("--bad", "Left silent, text too long"); }
+}
+
+$("video").addEventListener("timeupdate", () => {
+  if (!lecture) return;
+  const ms = $("video").currentTime * 1000;
+  $("head").style.left = 100 * ms / lecture.probe.duration_ms + "%";
+  document.querySelectorAll("#rows tr").forEach(row => {
+    const on = ms >= +row.dataset.start && ms < +row.dataset.end;
+    if (on && !row.classList.contains("now") && !row.contains(document.activeElement)) row.scrollIntoView({block: "nearest"});
+    row.classList.toggle("now", on);
+  });
+});
+$("strip").addEventListener("click", e => { const box = $("strip").getBoundingClientRect();
+  $("video").currentTime = (e.clientX - box.left) / box.width * lecture.probe.duration_ms / 1000; });
+$("file").addEventListener("change", e => e.target.files[0] && upload(e.target.files[0]));
+const drop = $("drop");
+["dragenter", "dragover"].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => e.dataTransfer.files[0] && upload(e.dataTransfer.files[0]));
+$("another").onclick = () => { lecture = null; clearInterval(poll); $("video").removeAttribute("src"); $("video").load();
+  $("work").classList.add("hidden"); $("uploadCard").classList.remove("hidden"); listRecent(); };
+$("remove").onclick = async () => { if (!confirm("Delete this lecture's copy, transcript and dubs from the studio folder? Your original file is not affected.")) return;
+  await api("/lectures/" + lecture.id, {method: "DELETE"}); $("another").onclick(); };
+$("transcribe").onclick = async () => { try { lecture.transcript = await post("/lectures/" + lecture.id + "/transcribe", {model: $("model").value}); render(collectTranslations()); } catch (e) { alert(e.message); } };
+$("lang").onchange = () => { renderDubControls(); renderRows(); };
+$("voice").onchange = () => { renderDubControls(); renderRows(collectTranslations()); };
+async function saveTranslations() {
+  const typed = collectTranslations();
+  await api("/lectures/" + lecture.id + "/translations/" + $("lang").value, {method: "PUT", headers: {"Content-Type": "application/json"}, body: JSON.stringify({texts: typed.texts})});
+  lecture.translations[$("lang").value] = Object.fromEntries(Object.entries(typed.texts).filter(([, v]) => v.trim()));
+}
+$("saveTr").onclick = async e => { try { await saveTranslations(); e.target.textContent = "Saved"; setTimeout(() => e.target.textContent = "Save translations", 1500); } catch (err) { alert(err.message); } };
+$("dubBtn").onclick = async () => {
+  const l = $("lang").value;
+  try { if (l !== "en") await saveTranslations();
+    await post("/lectures/" + lecture.id + "/dub", {faculty_id: $("voice").value, language: l});
+    lecture["dub_" + l] = {status: "queued"}; renderDubControls(); }
+  catch (e) { alert(e.message); }
+};
+
+refreshStatus().then(listRecent);
+setInterval(() => { if (!lecture || !isBusy()) refreshStatus(); }, 15000);
+</script>
+</body>
+</html>

@@ -318,3 +318,23 @@ Next
 - Run on an authorized lecture clip when available and review the segments.
 - M2: translate segments to slot length with a reviewed glossary (IndicTrans2 needs a licence and gating check first).
 - M1 remainder: OpenCV ink and slide events, the event JSONL validator, linking words to events.
+
+## 2026-12-13 — development — studio page
+Status: working locally. Built because the project owner asked to see the pipeline on an uploaded video. This lifts the earlier "no frontend" constraint for a local demonstration page only.
+
+Files
+- dtvox/studio/: app.py (FastAPI backend), index.html (one static page, no build step), __main__.py.
+- dtvox/voice/dubbing.py — dubbing orchestration shared by the command line and the studio.
+- tests/test_studio.py. Docs, PLAN.md and its reference copy.
+
+Test command and measured result
+- `.venv/bin/python -m unittest discover -s tests -v` — 170 tests pass. Plain `python3`: 94 pass, 76 skipped.
+- Live check with the real models on a 16 s synthetic lecture with operating-system speech: upload, transcription (3 segments, 12 s), English dub with the sample voice (3 of 3 placed, onsets within 39 ms, picture verified identical), playback of both files. Page loaded in headless Chromium with no script errors.
+- In that check the small model wrote "otter" for "aorta" and "casts" for "cusps", on synthetic speech. A reminder that medical terms need the larger model, a glossary, or review.
+
+Decisions
+- No login and loopback only, the same trust as the command line. Voice use still goes through the registry.
+- A sample-voice button enrolls the model's bundled voice so the steps can be tried without cloning a person.
+
+Limitations
+- See docs/KNOWN_LIMITATIONS.md, studio page.

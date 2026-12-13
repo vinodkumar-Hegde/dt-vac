@@ -81,6 +81,14 @@ With the variable set, `upload` binds a lecture only when its speech matches the
 
     .venv/bin/python scripts/calibrate_speaker_verifier.py clips/
 
+## 10. Studio page (try one lecture in the browser)
+    scripts/serve_zonos3_mlx.sh                  # terminal 1: the speech model
+    .venv/bin/python -m dtvox.studio             # terminal 2, then open http://127.0.0.1:8700
+
+Upload a lecture, see what the file contains, transcribe it, and create a dubbed copy to play beside the original. The timeline bar shows speech and pauses, and after a dub it shows which segments were placed, sped up or left silent. English can be re-voiced straight from the transcript. Other languages need text typed or pasted per segment until translation exists.
+
+The studio is a single-user tool with the same trust as the command line: no login, and it listens on this machine only. Do not expose it to a network. Copies and results live in `~/.dtvox/studio` (`DTVOX_STUDIO_DIR`). It uses the normal voice profile store, so only approved profiles appear. "Add the sample voice" enrolls the speech model's own bundled voice as `DEMO-VOICE-1` for trying the steps without cloning anyone.
+
 ## 9. Transcribe a lecture (M1)
 Transcription runs in its own environment, outside the repository, so the main environment stays small. About 1 GB for the packages plus the models.
 

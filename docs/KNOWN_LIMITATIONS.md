@@ -21,6 +21,14 @@
 - One request is limited to about 133 s of audio.
 - Generated audio is 44.1 kHz. Nothing yet aligns it to teaching events.
 
+## Studio page limits
+- Single user, no login, loopback only. It is a demonstration tool, not the product frontend.
+- One heavy step runs at a time, in the page's own process. Closing the studio stops a running step, and it is not resumed.
+- No translation. Languages other than English need text typed per segment.
+- Transcripts and translations cannot be marked reviewed in the page.
+- Each upload is copied in full, so large lectures use that much extra disk until deleted.
+- Tested in headless Chromium only.
+
 ## Transcription limits
 - Measured only on clean read English. Accuracy on lectures, Indian-accented English and medical terms is unknown, and a glossary or prompt for terminology is not implemented.
 - Numerals and some symbols cannot be timed by the aligner. Their times are interpolated between neighbours and flagged.
