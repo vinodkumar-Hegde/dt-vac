@@ -81,9 +81,27 @@ def cmd_enroll(args):
             "reference": item["reference"]}
 
 
+def cmd_add_reference(args):
+    transcript = None
+    if args.transcript_file:
+        with open(args.transcript_file, encoding="utf-8") as handle:
+            transcript = handle.read()
+    registry = _registry(args)
+    version = enrollment.add_reference(
+        registry, args.id, args.source, args.language, version=args.version,
+        new_version=args.new_version, transcript=transcript, denoise=args.denoise,
+        actor=args.actor)
+    item = registry.summary(args.id)["versions"][version - 1]
+    return {"faculty_id": args.id, "version": version, "status": item["status"],
+            "reference_languages": sorted({item["reference"]["language"]}
+                                          | set(item.get("references") or {})),
+            "reference": item["references"][args.language]}
+
+
 def cmd_set_transcript(args):
     with open(args.transcript_file, encoding="utf-8") as handle:
-        _registry(args).set_transcript(args.id, args.version, handle.read(), actor=args.actor)
+        _registry(args).set_transcript(args.id, args.version, handle.read(), actor=args.actor,
+                                       language=args.language)
     return {"faculty_id": args.id, "version": args.version}
 
 
@@ -163,9 +181,21 @@ def build_parser():
     sub.add_argument("--reference-language", default="en")
     sub.add_argument("--denoise", action="store_true", help="compare denoised with untreated")
     sub.add_argument("--actor")
+    sub = add("add-reference", cmd_add_reference,
+              "add a clip of the same person in another language")
+    sub.add_argument("--id", required=True)
+    sub.add_argument("--source", required=True, help="authorized audio or video")
+    sub.add_argument("--language", required=True, help="language spoken in the clip, e.g. hi")
+    sub.add_argument("--version", type=int, help="pending version, default the latest")
+    sub.add_argument("--new-version", action="store_true",
+                     help="carry the approved version forward into a new pending version")
+    sub.add_argument("--transcript-file")
+    sub.add_argument("--denoise", action="store_true")
+    sub.add_argument("--actor")
     sub = add("set-transcript", cmd_set_transcript, "set the reference transcript")
     sub.add_argument("--id", required=True)
     sub.add_argument("--version", type=int, required=True)
+    sub.add_argument("--language", help="which clip, default the enrollment clip")
     sub.add_argument("--transcript-file", required=True)
     sub.add_argument("--actor")
     for name in ("approve", "suspend", "reinstate", "revoke"):

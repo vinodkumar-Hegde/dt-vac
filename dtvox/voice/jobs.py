@@ -14,6 +14,7 @@ from .. import log
 from . import errors as E
 from . import quality
 from .errors import VoiceError
+from .registry import select_reference
 from .store import Store
 
 logger = log.get_logger("voice.jobs")
@@ -66,9 +67,11 @@ def run(registry, job_id, adapter):
     job = _load(registry, job_id)
     binding = _recheck(registry, job, "synthesis")
     item = registry.version_record(job["faculty_id"], job["version"])
-    reference = item["reference"]
+    reference, why = select_reference(item, job["language"])
     adapter.check(job["language"], reference)
-    name = _cache_name(job, adapter, binding["reference_sha256"])
+    name = _cache_name(job, adapter, reference["sha256"])
+    job["reference_used"] = {"language": reference.get("language"), "selected": why,
+                             "sha256": reference["sha256"][:16]}
     output = Store.blob_path(job["faculty_id"], job["version"], name)
     started = time.perf_counter()
     cache_hit = registry.store.exists(output)

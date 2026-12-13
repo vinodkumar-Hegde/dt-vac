@@ -28,6 +28,7 @@ This creates `~/.dtvox/voice-store` and the key `~/.dtvox-keys/voice-store.key`.
     $V faculty-add --id FAC-0001 --name "Full Name" --subject "Anatomy" --actor admin1
     $V enroll --id FAC-0001 --source /private/path/reference.mp4 --languages hi,mr,ml \
         --consent-ref CONSENT-2026-014 --consent-expires 2027-12-31 --actor admin1
+    $V add-reference --id FAC-0001 --source /private/path/hindi_clip.wav --language hi --actor admin1
     $V show --id FAC-0001
     $V approve --id FAC-0001 --actor reviewer1
     $V synthesize --id FAC-0001 --language hi --text-file hi.txt --adapter test-tone --out hi.wav
@@ -35,6 +36,8 @@ This creates `~/.dtvox/voice-store` and the key `~/.dtvox-keys/voice-store.key`.
     $V suspend --id FAC-0001 --actor admin1 --reason "..."
     $V revoke --id FAC-0001 --actor admin1 --reason "consent withdrawn"
     $V audit
+
+`add-reference` adds a clip of the same person speaking another language, about 10 to 15 seconds of clean speech. Before approval it goes onto the pending version. After approval use `--new-version`: the approved clips and consent are carried into a new pending version, which replaces the old one when approved. Each target language uses a clip in that language if there is one, otherwise for Indian languages a clip in another Indian language, otherwise the enrollment clip. The result's `reference_used` says which.
 
 Each command is a new process, so every `synthesize` after `enroll` is a reuse of the stored profile. `test-tone` produces tones, not speech. It exercises the workflow without a model. Section 5 sets up real speech.
 

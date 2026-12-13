@@ -23,6 +23,8 @@ Profiles do not store model internals as their source of truth. Embeddings or la
 ## Profile record
 One encrypted JSON record per faculty id: name, subject, and a list of versions. Each version holds status, approved languages, usage scope, consent (evidence reference, expiry), the reference (file, SHA-256, sample rate, language, transcript, quality metrics, selection window), preprocessing settings, pronunciation preferences, per-adapter model data, optional embeddings and a history of who did what.
 
+A version has one enrollment clip (`reference`) and optional clips in other languages (`references`, keyed by language). `select_reference` picks the clip for a target language. Extra clips can be added only while a version is pending. `derive_version` starts a new pending version from an approved one so a clip can be added later without re-recording, and the approved version stays in force until the new one is approved.
+
 Faculty ids are opaque (for example `FAC-0001`). They appear as directory names and in the audit log, so they must never be personal names.
 
 ## Lifecycle

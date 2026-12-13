@@ -184,3 +184,28 @@ Next
 - Allow a profile to hold a reference clip per target language, and ask faculty for a short Hindi or Malayalam clip alongside the English one.
 - Find an independent Malayalam recogniser for a content check, subject to licence review.
 - Native listeners for the accepted Malayalam takes.
+
+## 2026-12-13 — development — reference clips per language
+Status: complete as a mechanism. No Malayalam reference is available yet and no words have been checked by a listener. Both are deferred by the project owner.
+
+Files
+- dtvox/voice/registry.py — `references` per version, `select_reference`, `add_reference` (pending versions only), `derive_version` (carry an approved version forward).
+- dtvox/voice/enroll.py — `add_reference`. dtvox/voice/jobs.py — picks the clip per target language and reports `reference_used`. dtvox/voice/cli.py — `add-reference`, `set-transcript --language`.
+- tests/test_voice.py, docs, PLAN.md and its reference copy.
+
+Test command and measured result
+- `.venv/bin/python -m unittest discover -s tests -v` — 105 tests pass, about 18 s. Without cryptography: 68 pass, 37 skipped.
+- Real model: after adding a bundled Hindi clip to the benchmark profile as version 2, Hindi, Marathi and Malayalam (two sentences each) were all accepted on the first take with no repairs. With the English clip alone, Malayalam sentence 2 had needed two takes and seven repairs.
+
+Decisions
+- Clip order: same language, then another Indian language with Hindi first, then the enrollment clip.
+- An approved version is never changed in place. Adding a clip after approval makes a new pending version that needs approval.
+- Existing stores need no migration. A version without extra clips behaves as before.
+
+Limitations
+- The added clip is not verified to be the same speaker. The benchmark deliberately used two different bundled voices to exercise the mechanism, which a real profile must not do.
+- Voice identity carried from a Hindi clip into Malayalam is unmeasured.
+
+Next
+- When available: a Hindi or Malayalam clip from the authorized faculty member, then listening review of Malayalam words.
+- A real speaker verifier to check added clips against the enrollment clip.

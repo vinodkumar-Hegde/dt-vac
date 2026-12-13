@@ -2,7 +2,9 @@
 
 ## Blocked on inputs or decisions
 - No authorized faculty recording has been supplied. No real person's voice has been enrolled. The only real-model runs used a voice bundled with the model.
-- Malayalam from an English reference is improved but not solved. With alignment-guarded decoding and retries, 11 of 12 test sentences produced a take the model accepted, and the failure was flagged. Nobody has listened to them. A reference clip in an Indian language works better (10 of 10 with a bundled Hindi voice), so a short Hindi or Malayalam clip from each faculty member is worth collecting. A profile holds one reference today, so per-language references are not supported yet.
+- Malayalam from an English reference is improved but not solved. With alignment-guarded decoding and retries, 11 of 12 test sentences produced a take the model accepted, and the failure was flagged. Nobody has listened to them. A reference clip in an Indian language works better (10 of 10 with a bundled Hindi voice), so a short Hindi or Malayalam clip from each faculty member is worth collecting. Profiles now accept one clip per language.
+- An added clip is not checked to be the same speaker as the enrollment clip. It is stored with `speaker_match: not_checked`, and the approver is the only safeguard until a speaker verifier exists.
+- The fallback order between Indian languages (Hindi first) rests on one small measurement and should be revisited with real voices.
 - Hindi and Marathi produced complete sentences in a small test (two sentences each, one voice). Accent, naturalness and medical pronunciation have not been judged by anyone.
 - Commercial adoption of ZONOS3-Mini still needs the licence decisions in MODEL_LICENSES.md.
 - Hindi, Marathi and Malayalam text used in tests is sample text written for testing. It has not been reviewed by native medical reviewers.

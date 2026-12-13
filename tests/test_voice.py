@@ -258,6 +258,91 @@ class Enrollment(VoiceCase):
         self.assertNotIn("reference words", json.dumps(self.registry.summary("FAC-0001")))
 
 
+class LanguageReferences(VoiceCase):
+    """Clips of the same person in more than one language."""
+
+    def add(self, language, frequency, **options):
+        from dtvox.voice import enroll
+        source = tone_wav(self.dir / ("extra_%s.wav" % language), frequency)
+        return enroll.add_reference(self.registry, "FAC-0001", source, language,
+                                    actor="admin", **options)
+
+    def pitch(self, language, text="some text"):
+        from dtvox.voice import jobs
+        from dtvox.voice.adapters import ToneTestAdapter
+        job_id = jobs.submit(self.registry, "FAC-0001", language, text)
+        result = jobs.run(self.registry, job_id, ToneTestAdapter())
+        return result["extra"]["base_hz"], result["reference_used"]
+
+    def test_selection_order(self):
+        from dtvox.voice.registry import select_reference
+        en, hi, ml = (dict(language=l, sha256=l) for l in ("en", "hi", "ml"))
+        only_english = {"reference": en}
+        with_hindi = {"reference": en, "references": {"hi": hi}}
+        with_both = {"reference": en, "references": {"hi": hi, "ml": ml}}
+        self.assertEqual(select_reference(only_english, "ml"), (en, "enrollment_clip"))
+        self.assertEqual(select_reference(with_hindi, "hi"), (hi, "same_language"))
+        self.assertEqual(select_reference(with_hindi, "ml"), (hi, "indian_language_fallback"))
+        self.assertEqual(select_reference(with_hindi, "en"), (en, "same_language"))
+        self.assertEqual(select_reference(with_both, "ml"), (ml, "same_language"))
+        self.assertEqual(select_reference(with_both, "mr"), (hi, "indian_language_fallback"))
+        tamil_only = {"reference": en, "references": {"ta": dict(language="ta", sha256="ta")}}
+        self.assertEqual(select_reference(tamil_only, "ml")[1], "indian_language_fallback")
+
+    def test_each_language_uses_its_best_clip(self):
+        self.enroll(frequency=220, approve=False, languages=("hi", "mr", "ml", "en"))
+        self.add("hi", 330)
+        self.registry.approve("FAC-0001", actor="reviewer")
+        english, used_en = self.pitch("en")
+        hindi, used_hi = self.pitch("hi")
+        malayalam, used_ml = self.pitch("ml")
+        self.assertNotEqual(english, hindi)
+        self.assertEqual(hindi, malayalam)
+        self.assertEqual((used_en["language"], used_en["selected"]), ("en", "same_language"))
+        self.assertEqual((used_hi["language"], used_hi["selected"]), ("hi", "same_language"))
+        self.assertEqual((used_ml["language"], used_ml["selected"]),
+                         ("hi", "indian_language_fallback"))
+
+    def test_approved_version_is_not_changed_in_place(self):
+        self.enroll(frequency=220, languages=("hi", "mr", "ml", "en"))
+        self.refused("invalid_transition", self.add, "hi", 330)
+        self.refused("invalid_transition", self.add, "hi", 330, version=1)
+        before, _ = self.pitch("ml")
+        version = self.add("hi", 330, new_version=True)
+        self.assertEqual(version, 2)
+        record = self.registry.get("FAC-0001")
+        self.assertEqual([v["status"] for v in record["versions"]], ["approved", "pending"])
+        self.assertEqual(record["versions"][1]["derived_from"], 1)
+        self.assertEqual(self.pitch("ml", "other text")[0], before)  # still version 1
+        self.registry.approve("FAC-0001", 2, actor="reviewer")
+        after, used = self.pitch("ml", "third text")
+        self.assertNotEqual(after, before)
+        self.assertEqual(used["language"], "hi")
+        self.assertEqual(self.pitch("en")[1]["language"], "en")  # English clip carried forward
+        self.assertEqual(self.registry.get("FAC-0001")["versions"][0]["status"], "superseded")
+
+    def test_duplicate_and_unknown_languages_are_refused(self):
+        self.enroll(frequency=220, approve=False)
+        self.add("hi", 330)
+        self.refused("invalid_input", self.add, "hi", 440)
+        self.refused("invalid_input", self.add, "en", 440)  # the enrollment clip's language
+        self.refused("invalid_input", self.add, "xx", 440)
+        self.refused("reference_quality", self.add, "mr", 440, settings={"min_speech_ms": 60000})
+
+    def test_extra_clips_are_encrypted_marked_and_purged_on_revocation(self):
+        self.enroll(frequency=220, approve=False)
+        self.add("hi", 330, transcript=None)
+        self.registry.set_transcript("FAC-0001", 1, "hindi words", actor="a", language="hi")
+        clip = self.registry.get("FAC-0001")["versions"][0]["references"]["hi"]
+        self.assertEqual((clip["speaker_match"], clip["transcript"]), ("not_checked", "hindi words"))
+        self.assertNotIn("hindi words", json.dumps(self.registry.summary("FAC-0001")))
+        stored = self.store_dir / "faculty" / "FAC-0001" / "v1" / "reference_hi.wav"
+        self.assertFalse(stored.read_bytes().startswith(b"RIFF"))
+        self.registry.revoke("FAC-0001", actor="admin")
+        self.assertFalse(stored.exists())
+        self.assertEqual(self.registry.get("FAC-0001")["versions"][0]["references"], {})
+
+
 class Jobs(VoiceCase):
     def run_job(self, language="hi", text="namaste", **options):
         from dtvox.voice import jobs
@@ -455,6 +540,18 @@ class RestartReuse(unittest.TestCase):
         actions = [entry["action"] for entry in self.cli("audit")]
         self.assertEqual(actions.count("enrolled"), 1)  # no re-enrollment, nothing retrained
         self.assertEqual(actions.count("job_done"), 4)
+
+        hindi_clip = tone_wav(self.dir / "hindi_clip.wav", 330)
+        added = self.cli("add-reference", "--id", "FAC-0001", "--source", hindi_clip,
+                         "--language", "hi", "--new-version", "--actor", "admin")
+        self.assertEqual((added["version"], added["status"], added["reference_languages"]),
+                         (2, "pending", ["en", "hi"]))
+        self.cli("approve", "--id", "FAC-0001", "--version", 2, "--actor", "reviewer")
+        later = self.cli("synthesize", "--id", "FAC-0001", "--language", "ml", "--text",
+                         texts["ml"], "--adapter", "test-tone", "--overwrite",
+                         "--out", self.dir / "ml.wav")
+        self.assertEqual((later["version"], later["reference_used"]["language"],
+                          later["cache_hit"]), (2, "hi", False))
 
         self.cli("revoke", "--id", "FAC-0001", "--actor", "admin", "--reason", "withdrawn")
         refusal = self.cli("synthesize", "--id", "FAC-0001", "--language", "hi", "--text",

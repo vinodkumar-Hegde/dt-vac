@@ -85,3 +85,24 @@ def enroll(registry, faculty_id, source, languages, scope, consent, transcript=N
         source, transcript, reference_language, settings, denoise)
     return registry.add_version(faculty_id, data, reference, languages, scope, consent,
                                 preprocessing=preprocessing, actor=actor)
+
+
+def add_reference(registry, faculty_id, source, language, version=None, new_version=False,
+                  transcript=None, settings=None, denoise=False, actor=None):
+    """Add a clip of the same person in another language. Returns the version.
+
+    With new_version the approved version's clips and consent are carried
+    into a new pending version first. That version then needs approval.
+    """
+    record = registry.get(faculty_id)
+    data, reference, _ = prepare_reference(source, transcript, language, settings, denoise)
+    if new_version:
+        version = registry.derive_version(faculty_id, version, actor=actor)
+    elif version is None:
+        pending = [v["version"] for v in record["versions"] if v["status"] == "pending"]
+        if not pending:
+            raise VoiceError(E.INVALID_TRANSITION, "No pending version. Use new_version to "
+                             "start one from the approved version.")
+        version = pending[-1]
+    registry.add_reference(faculty_id, version, data, reference, actor=actor)
+    return version

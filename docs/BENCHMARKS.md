@@ -90,6 +90,23 @@ What this shows:
 
 "Accepted" and "clean" are the model's own judgment of its alignment. No listener and no independent recogniser has confirmed the Malayalam words. Whisper large-v3 was tried as a check and is not usable for Malayalam here: it looped or changed script on every clip, accepted or not.
 
+### Update: a second reference clip in Hindi
+Profiles can now hold one clip per language. The benchmark profile was given a Hindi clip (a bundled Hindi female voice, 10.2 s selected) as a new version carrying the English clip forward, then approved. This tests the mechanism only: the two bundled voices are different speakers, which a real profile must never mix.
+
+Clip choice per target language: a clip in that language, else for an Indian language a clip in another Indian language (Hindi first), else the enrollment clip.
+
+| Language | Sentence | Clip used | Audio | Time | Takes | Internal repairs | Accepted |
+|---|---|---|---|---|---|---|---|
+| Hindi | 1 | Hindi | 10.4 s | 29.0 s (first use of the new clip) | 1 | 0 | Yes |
+| Hindi | 2 | Hindi | 9.5 s | 1.8 s | 1 | 0 | Yes |
+| Marathi | 1 | Hindi | 11.3 s | 2.3 s | 1 | 0 | Yes |
+| Marathi | 2 | Hindi | 11.5 s | 2.2 s | 1 | 0 | Yes |
+| Malayalam | 1 | Hindi | 11.8 s | 2.3 s | 1 | 0 | Yes |
+| Malayalam | 2 | Hindi | 11.3 s | 2.1 s | 1 | 0 | Yes |
+| English | 1 | English | 3.9 s | 3.6 s | 1 | 0 | Yes |
+
+With the English clip alone, Malayalam sentence 2 needed two takes and seven repairs. With the Hindi clip every sentence was accepted first time with none. Same caveat as above: accepted by the model's own alignment check, unheard by reviewers. How much of a real person's voice identity a Hindi clip carries into Malayalam is not measured.
+
 ### Speaker similarity (weak evidence)
 Cosine similarity of 192-d embeddings from the model's own speaker encoder, against the enrolled reference:
 

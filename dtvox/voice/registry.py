@@ -23,6 +23,32 @@ PENDING, APPROVED, SUSPENDED, SUPERSEDED, REVOKED = (
     "pending", "approved", "suspended", "superseded", "revoked")
 SCOPE_FOR_PURPOSE = {"preview": "preview", "lecture": "lecture_dubbing"}
 LANGUAGES = ("hi", "mr", "ml", "te", "ta", "kn", "bn", "gu", "en")
+INDIAN_LANGUAGES = ("hi", "mr", "bn", "gu", "ml", "ta", "te", "kn")
+
+
+def reference_file(language):
+    return "reference_%s.wav" % language
+
+
+def select_reference(item, language):
+    """Choose the stored clip to speak `language` with. Returns (clip, why).
+
+    1. A clip recorded in the target language.
+    2. For an Indian target language, a clip in another Indian language, Hindi
+       first. Measured 2026-12-13: Malayalam takes were clean far more often
+       from a Hindi reference than from an English one (docs/BENCHMARKS.md).
+    3. The enrollment clip.
+    """
+    primary = item["reference"]
+    clips = dict(item.get("references") or {})
+    clips.setdefault(primary.get("language"), primary)
+    if language in clips:
+        return clips[language], "same_language"
+    if language in INDIAN_LANGUAGES:
+        for candidate in INDIAN_LANGUAGES:
+            if candidate in clips:
+                return clips[candidate], "indian_language_fallback"
+    return primary, "enrollment_clip"
 logger = log.get_logger("voice.registry")
 
 
@@ -84,9 +110,10 @@ class Registry:
         """Profile without transcripts or embeddings, for listings."""
         record = copy.deepcopy(self._load(faculty_id))
         for item in record["versions"]:
-            reference = item.get("reference") or {}
-            if reference.get("transcript"):
-                reference["transcript"] = "<%d characters>" % len(reference["transcript"])
+            clips = [item.get("reference") or {}] + list((item.get("references") or {}).values())
+            for reference in clips:
+                if reference.get("transcript"):
+                    reference["transcript"] = "<%d characters>" % len(reference["transcript"])
             item.pop("embeddings", None)
         return record
 
@@ -134,13 +161,82 @@ class Registry:
             self._audit("enrolled", faculty_id, version=number, actor=actor)
         return number
 
-    def set_transcript(self, faculty_id, version, transcript, actor=None):
+    def add_reference(self, faculty_id, version, reference_wav, reference, actor=None):
+        """Add a clip in another language to a pending version.
+
+        The clip must be the same person under the same consent. That is the
+        enrolling person's responsibility: nothing here verifies the speaker.
+        """
+        language = reference.get("language")
+        if language not in LANGUAGES:
+            raise VoiceError(E.INVALID_INPUT, "Unknown reference language.")
+        with self.store.lock():
+            record = self._load(faculty_id)
+            item = self._version(record, version)
+            if item["status"] != PENDING:
+                raise VoiceError(E.INVALID_TRANSITION, "References can be added to a pending "
+                                 "version only. Start a new version from the approved one.")
+            clips = item.setdefault("references", {})
+            if language in clips or language == item["reference"].get("language"):
+                raise VoiceError(E.INVALID_INPUT, "This version already has a '%s' reference."
+                                 % language)
+            name = reference_file(language)
+            self.store.write(Store.blob_path(faculty_id, version, name), reference_wav)
+            clips[language] = dict(reference, file=name, speaker_match="not_checked",
+                                   sha256=hashlib.sha256(reference_wav).hexdigest())
+            item["history"].append({"at": self.now().isoformat(), "actor": actor,
+                                    "action": "reference_added", "language": language})
+            self._save(record)
+            self._audit("reference_added", faculty_id, version=version, actor=actor,
+                        language=language)
+
+    def derive_version(self, faculty_id, base_version=None, actor=None):
+        """Start a pending version that carries an existing version's clips,
+        consent, languages and scope forward, so a clip can be added without
+        re-recording. The base stays in force until the new one is approved."""
+        with self.store.lock():
+            record = self._load(faculty_id)
+            if base_version is None:
+                usable = [v for v in record["versions"] if v["status"] == APPROVED]
+                if not usable:
+                    raise VoiceError(E.NO_APPROVED_PROFILE, "No approved version to start from.")
+                base = usable[-1]
+            else:
+                base = self._version(record, base_version)
+                if base["status"] not in (APPROVED, PENDING):
+                    raise VoiceError(E.INVALID_TRANSITION, "A %s version cannot be the base."
+                                     % base["status"])
+            if parse_time(base["consent"]["expires_at"]) <= self.now():
+                raise VoiceError(E.CONSENT_EXPIRED, "Consent has expired.")
+            number = len(record["versions"]) + 1
+            clips = [base["reference"]] + list((base.get("references") or {}).values())
+            for clip in clips:
+                data = self.store.read(Store.blob_path(faculty_id, base["version"], clip["file"]))
+                if data is None:
+                    raise VoiceError(E.STORE_ERROR, "A stored reference is missing.")
+                self.store.write(Store.blob_path(faculty_id, number, clip["file"]), data)
+            item = copy.deepcopy(base)
+            item.update(version=number, status=PENDING, created_at=self.now().isoformat(),
+                        models={}, embeddings={}, derived_from=base["version"],
+                        history=[{"at": self.now().isoformat(), "action": "derived",
+                                  "actor": actor, "from_version": base["version"]}])
+            record["versions"].append(item)
+            self._save(record)
+            self._audit("version_derived", faculty_id, version=number, actor=actor)
+        return number
+
+    def set_transcript(self, faculty_id, version, transcript, actor=None, language=None):
         with self.store.lock():
             record = self._load(faculty_id)
             item = self._version(record, version)
             if item["status"] != PENDING:
                 raise VoiceError(E.INVALID_TRANSITION, "Only a pending version can be edited.")
-            item["reference"].update(transcript=transcript.strip(), transcript_status="provided")
+            clip = item["reference"]
+            if language and language != clip.get("language"):
+                clip = (item.get("references") or {}).get(language)
+                if clip is None:
+                    raise VoiceError(E.INVALID_INPUT, "No reference in that language.")
+            clip.update(transcript=transcript.strip(), transcript_status="provided")
             self._save(record)
             self._audit("transcript_set", faculty_id, version=version, actor=actor)
 
@@ -192,6 +288,7 @@ class Registry:
                 item["status"] = REVOKED
                 item["revoked_all"] = True
                 item["reference"] = {"purged": True}
+                item["references"] = {}
                 item["models"], item["embeddings"], item["pronunciation"] = {}, {}, {}
                 item["history"].append({"at": self.now().isoformat(), "action": "revoked",
                                         "actor": actor, "reason": reason})
