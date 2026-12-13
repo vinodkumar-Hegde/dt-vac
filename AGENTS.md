@@ -1,0 +1,1 @@
+Read .claude/skills/dt-vox/SKILL.md for the shared workflow. Follow PLAN.md and HANDOFF.md. Keep the skill's reference plan synchronized when changing PLAN.md. Use separate branches and worktrees for concurrent changes. Exchange work through reviewed commits and pull requests. Never put real recordings or identifiable clinical material in Git.
