@@ -111,23 +111,29 @@ def run(registry, job_id, adapter):
     return public(job)
 
 
-def deliver(registry, job_id, destination, overwrite=False):
-    """Write the finished audio outside the store after a final check."""
+def read_output(registry, job_id):
+    """Return the finished audio bytes after a final authorization check."""
     job = _load(registry, job_id)
     if job["status"] == "blocked":
         raise VoiceError(job["blocked_code"], "This job was blocked.")
     if job["status"] != "done":
         raise VoiceError(E.INVALID_TRANSITION, "The job has not finished.")
     _recheck(registry, job, "delivery")
-    destination = os.fspath(destination)
-    if os.path.exists(destination) and not overwrite:
-        raise VoiceError(E.INVALID_INPUT, "Output file exists.")
     data = registry.store.read(Store.blob_path(job["faculty_id"], job["version"], job["output"]))
     if data is None:
         raise VoiceError(E.STORE_ERROR, "The stored output is missing.")
+    registry._audit("job_delivered", job["faculty_id"], version=job["version"], job_id=job_id)
+    return data
+
+
+def deliver(registry, job_id, destination, overwrite=False):
+    """Write the finished audio outside the store after a final check."""
+    destination = os.fspath(destination)
+    if os.path.exists(destination) and not overwrite:
+        raise VoiceError(E.INVALID_INPUT, "Output file exists.")
+    data = read_output(registry, job_id)
     with open(destination, "wb") as handle:
         handle.write(data)
-    registry._audit("job_delivered", job["faculty_id"], version=job["version"], job_id=job_id)
     return destination
 
 
@@ -147,3 +153,21 @@ def status(registry, job_id):
         result["authorized_now"] = False
         result["refusal"] = error.code
     return result
+
+
+def mark(registry, job_id, status):
+    """Record a progress state such as 'running'. Blocked and failed jobs stay as they are."""
+    job = _load(registry, job_id)
+    if job["status"] in ("queued", "running"):
+        job["status"] = status
+        _save(registry, job)
+
+
+def fail(registry, job_id, code, message):
+    """Record why a job did not finish, unless a recheck already blocked it."""
+    job = _load(registry, job_id)
+    if job["status"] not in ("blocked", "done"):
+        job.update(status="failed", failed_code=code, failed_message=message)
+        _save(registry, job)
+        registry._audit("job_failed", job["faculty_id"], version=job["version"], job_id=job_id,
+                        code=code)

@@ -7,6 +7,8 @@ Status as of 2026-12-13. "Reported" means read from a model card or repository p
 |---|---|---|---|
 | cryptography | 51.0.1 | Apache-2.0 or BSD-3-Clause | Store encryption |
 | FFmpeg | 9.0.2 (Homebrew) | LGPL or GPL depending on build | Called as a separate program |
+| fastapi, uvicorn, python-multipart | 0.168.0, 0.56.0, 0.0.34 | MIT, BSD-3-Clause, Apache-2.0 as commonly published, not re-read here | HTTP service |
+| httpx2 | 2.18.1 | Not checked | Test client only |
 
 | ZONOS3-Mini code | `77a3baf` | MIT (LICENSE file read, GitHub reports MIT) | Local speech server, own environment outside the repository |
 | ZONOS3-Mini weights | `2921b88`, GGUF files | Apache-2.0 per Hugging Face metadata | Speech synthesis |

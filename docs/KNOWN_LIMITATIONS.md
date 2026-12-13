@@ -31,6 +31,10 @@
 - The cross-process lock uses `fcntl`, so the store works on macOS and Linux (including WSL2) but not native Windows.
 - Faculty ids are visible as directory names.
 - Revocation deletes files with ordinary filesystem calls. It does not scrub backups, snapshots or copies already delivered outside the store.
-- Actor names on approvals are free text. There is no authentication or role check until the service layer exists.
-- Jobs run in the calling process. There is no queue worker, retry or checkpointing yet.
+- On the command line, actor names are free text. Identity, roles and separation of duties exist only through the HTTP service.
+- The service is single process with one in-process worker. Running two service processes on one store would process recovered jobs twice. There is no retry policy: a failed job stays failed.
+- The service speaks plain HTTP and has no rate limiting, token expiry, or login. It is built for the loopback address or a trusted proxy.
+- A job interrupted by a restart starts again from the beginning. Finished takes are reused from the cache, partial ones are not.
+- Uploaded lecture media is checked and deleted. Nothing links a job's audio back onto the lecture timeline yet.
+- The API schema page is readable without a token.
 - Pronunciation preferences are stored but not yet applied by any adapter.

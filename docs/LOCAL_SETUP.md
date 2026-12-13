@@ -81,5 +81,15 @@ With the variable set, `upload` binds a lecture only when its speech matches the
 
     .venv/bin/python scripts/calibrate_speaker_verifier.py clips/
 
+## 7. HTTP service
+    uv pip install --python .venv/bin/python -r requirements-service.txt
+    .venv/bin/python -m dtvox.service.tokens add --subject admin1 --roles admin --faculty '*'
+    .venv/bin/python -m dtvox.service.tokens add --subject reviewer1 --roles reviewer --faculty '*'
+    .venv/bin/python -m dtvox.service.tokens add --subject operator1 --roles operator --faculty '*'
+    scripts/serve_zonos3_mlx.sh                      # terminal 1: the speech model
+    DTVOX_SPEAKER_VERIFIER=zonos3-ownmect-s2 .venv/bin/python -m dtvox.service   # terminal 2
+
+The service listens on 127.0.0.1:8600 and uses the same store as the command line. Routes, roles and an example are in API_REFERENCE.md. It serves plain HTTP: keep it on the loopback address, or put a TLS proxy in front before any other machine connects.
+
 ## Windows WSL2 with an RTX 4060
 Not yet tested. The model's CUDA server exposes the same HTTP API, so the adapter should work unchanged, but the reference encoder alone is 4 GB and the Mac peak was 17 GB, so fitting 8 GB of VRAM is doubtful and must be measured. The store uses POSIX permissions and `fcntl`, so keep it on the Linux filesystem, not under `/mnt/c`.

@@ -63,5 +63,7 @@ Generated audio is cached inside the version directory, so a revoked profile has
 ## Timing interfaces (defined, not yet implemented)
 The job result reports the measured duration of generated audio. Voice activity detection, word alignment, event links, prosody and duration prediction will attach at the job level and use the existing `origin_ms` convention from `dtvox.audio`. The video clock is never changed by this package.
 
-## Service layer (later)
-The planned FastAPI routes map directly onto existing functions: `/voice/enroll` to `enroll.enroll`, `/voice/approve|suspend|revoke` to the registry, `/voice/synthesize` to `jobs.submit` and `jobs.run`, `/lectures/upload` to `lecture.route_upload`, `/jobs/{id}` to `jobs.status`. Not started.
+## Service layer
+`dtvox/service` is a FastAPI application over the same functions and the same encrypted store: `app.py` (routes, structured errors, redacted request log), `auth.py` (hashed bearer tokens, roles, faculty scope), `worker.py` (one background job at a time, lazy adapter, restart recovery), `tokens.py` (token administration). It adds identity: the token subject is the recorded actor, the enroller cannot approve their own work, and lecture synthesis requires a lecture that upload has bound to a profile version.
+
+Not adopted yet, by design: PostgreSQL, Redis and Celery. The file store with a cross-process lock and a single in-process worker is enough for one machine and one GPU stage at a time. They become necessary with more than one service process or machine.

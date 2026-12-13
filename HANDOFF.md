@@ -237,3 +237,30 @@ Limitations
 Next
 - Calibrate on authorized institutional recordings when available, including English and Hindi clips from the same person.
 - Still open: independent Malayalam content check, listening review, JSONL event validation from M1, service layer.
+
+## 2026-12-13 — development — HTTP service layer
+Status: complete for one machine. Not deployed, no frontend.
+
+Files
+- dtvox/service/: app.py, auth.py, worker.py, tokens.py, config.py, __main__.py.
+- dtvox/voice/jobs.py — `read_output`, `mark`, `fail`, job states `running` and `failed`.
+- tests/test_service.py. requirements-service.txt. docs/API_REFERENCE.md and updates to setup, architecture, limitations, licences. PLAN.md and its reference copy.
+
+Test command and measured result
+- `.venv/bin/python -m unittest discover -s tests -v` — 140 tests pass, about 35 s. Without the optional packages: 72 pass, 68 skipped.
+- Service tests cover: missing, wrong and disabled tokens, roles, faculty scope, cross-faculty access, self-approval, structured errors without submitted values, upload cap, full lecture flow, review routing, idempotency, queued jobs after restart, revocation of queued and finished jobs after restart, suspension, expired consent, added clips, verification.
+- Live run with the real model and verifier on the Mac, bundled voice: approval refused for admin and accepted for reviewer, other-voice lecture sent to review, same-voice lecture bound, three jobs queued, service restarted, all three finished and returned WAV (11.6 s Hindi, 11.1 s Marathi, 13.8 s Malayalam, no review flags), audio refused after revocation. First job took 34 s including model warm-up, the others 2.5 and 3.0 s.
+
+Decisions
+- Token roles admin, reviewer, operator, faculty, each with a faculty scope. Tokens stored as hashes outside Git.
+- Enroller cannot approve. Operators cannot skip the speaker check alone.
+- Lecture synthesis requires a bound lecture, and uses the version the lecture was bound to.
+- One in-process worker, jobs persisted before queueing. No database or message broker yet.
+
+Limitations
+- Single process, plain HTTP, no token expiry, no rate limiting, no retries. See docs/KNOWN_LIMITATIONS.md.
+
+Next
+- Link synthesized audio to lecture timeline events (M3) and add the JSONL event validator (M1).
+- Independent Malayalam content check and listening review.
+- Calibrate the speaker threshold on institutional recordings.
