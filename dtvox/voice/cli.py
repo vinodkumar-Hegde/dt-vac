@@ -18,6 +18,7 @@ import sys
 
 from .. import log
 from . import adapters, enroll as enrollment, errors as E, jobs, lecture
+from . import zonos3  # noqa: F401  registers the adapter
 from .errors import VoiceError
 from .registry import Registry
 from .store import Store, default_paths

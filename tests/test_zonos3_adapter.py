@@ -1,0 +1,118 @@
+"""Adapter tests against a fake local HTTP server. No model is involved."""
+import base64
+import http.server
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+from tests.test_voice import tone_wav
+
+
+class FakeModel(http.server.BaseHTTPRequestHandler):
+    requests = []
+    fail = False
+
+    def log_message(self, *args):
+        pass
+
+    def do_GET(self):
+        self._send(200, json.dumps({"status": "ok"}).encode(), "application/json")
+
+    def do_POST(self):
+        payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        FakeModel.requests.append(payload)
+        if FakeModel.fail:
+            return self._send(400, b'{"detail": "bad language"}', "application/json")
+        with tempfile.TemporaryDirectory() as directory:
+            wav = tone_wav(Path(directory) / "o.wav", 300, seconds=1, rate=44100)
+            self._send(200, wav.read_bytes(), "audio/wav",
+                       {"X-Seed": str(payload["seed"]), "X-Decoder": "keep2_plain"})
+
+    def _send(self, status, body, content_type, headers=None):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        for key, value in (headers or {}).items():
+            self.send_header(key, value)
+        self.end_headers()
+        self.wfile.write(body)
+
+
+class Zonos3AdapterTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), FakeModel)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.url = "http://127.0.0.1:%d" % cls.server.server_address[1]
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.server.shutdown()
+        cls.server.server_close()
+
+    def setUp(self):
+        FakeModel.requests.clear()
+        FakeModel.fail = False
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.dir = Path(self.temp.name)
+        self.reference = tone_wav(self.dir / "ref.wav", seconds=3)
+
+    def adapter(self, **options):
+        from dtvox.voice.zonos3 import Zonos3Adapter
+        return Zonos3Adapter(self.url, **options)
+
+    def test_request_carries_reference_language_and_stable_seed(self):
+        adapter = self.adapter()
+        out = self.dir / "out.wav"
+        extra = adapter.synthesize("नमस्ते", "hi", self.reference, None, out)
+        again = adapter.synthesize("नमस्ते", "hi", self.reference, None, self.dir / "o2.wav")
+        sent = FakeModel.requests[0]
+        self.assertEqual((sent["language"], sent["stream"], sent["format"], sent["speaker_mode"]),
+                         ("hi", False, "wav", "embedding"))
+        self.assertEqual(base64.b64decode(sent["speaker_audio_base64"]),
+                         self.reference.read_bytes())
+        self.assertEqual(extra["seed"], again["seed"])
+        self.assertEqual(extra["decoder"], "keep2_plain")
+        self.assertTrue(out.read_bytes().startswith(b"RIFF"))
+        self.assertTrue(adapter.health())
+
+    def test_mode_is_part_of_the_revision(self):
+        self.assertNotEqual(self.adapter().revision,
+                            self.adapter(speaker_mode="reference").revision)
+        from dtvox.voice.errors import VoiceError
+        with self.assertRaises(VoiceError):
+            self.adapter(speaker_mode="other")
+
+    def test_only_loopback_servers_are_allowed(self):
+        from dtvox.voice.errors import VoiceError
+        from dtvox.voice.zonos3 import Zonos3Adapter
+        for url in ("http://example.com:1919", "https://127.0.0.1:1919",
+                    "http://192.168.1.20:1919", "http://127.0.0.1.example.com"):
+            with self.assertRaises(VoiceError, msg=url):
+                Zonos3Adapter(url)
+        Zonos3Adapter("http://localhost:1919")
+
+    def test_server_errors_and_outages_are_typed(self):
+        from dtvox.voice.errors import VoiceError
+        from dtvox.voice.zonos3 import Zonos3Adapter
+        FakeModel.fail = True
+        with self.assertRaises(VoiceError) as caught:
+            self.adapter().synthesize("x", "hi", self.reference, None, self.dir / "o.wav")
+        self.assertEqual(caught.exception.code, "model_error")
+        with self.assertRaises(VoiceError) as caught:
+            Zonos3Adapter("http://127.0.0.1:9", timeout=2).synthesize(
+                "x", "hi", self.reference, None, self.dir / "o.wav")
+        self.assertEqual(caught.exception.code, "model_unavailable")
+
+    def test_unsupported_language_is_refused_before_any_request(self):
+        from dtvox.voice.errors import VoiceError
+        with self.assertRaises(VoiceError):
+            self.adapter().check("fr", {})
+        self.assertEqual(FakeModel.requests, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
