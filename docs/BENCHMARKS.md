@@ -32,6 +32,8 @@ What was run: enroll once, approve, then each synthesis as a new process through
 | Malayalam | 1 | 13.8 s | 2.70 s | 0.20 | 2 | First attempt truncated at 3.8 s, retry plausible, content not verified |
 | Malayalam | 2 | 3.6 s | 1.34 s | n/a | 3 | Failed: all three attempts truncated, flagged for review |
 
+This table is the first run, before alignment-guarded decoding. See the update below.
+
 - Repeating an identical request returned the cached audio in 0.002 s.
 - Server memory (`footprint`): 2.2 GB with the embedding path only, 5.1 GB steady with the reference encoder loaded, peak 17 GB during the first reference encoding, which also took 22 s. The machine has 24 GB.
 - Disk: 6.3 GB of weights, 1.2 GB environment.
@@ -45,6 +47,48 @@ The adapter therefore defaults to `reference` mode.
 
 ### Malayalam is unstable with an English reference
 The same Malayalam sentence with different seeds produced 5.7, 9.1, 15.0 and 21.3 s of audio, some cut off and some looping. Without a reference voice the same text produced plausible audio. The duration guard catches the short failures only.
+
+### Update: alignment-guarded decoding (LACI), same day
+The model can watch its own text-to-audio alignment while generating, repair skips, loops and early stops, and report whether it ran out of repairs (`capped`). `scripts/serve_zonos3_mlx.sh` now enables this for the target languages and returns the record in an `X-Laci` header. The adapter accepts a take only when the record is not capped and the duration is plausible, and otherwise tries the next seed, up to six takes.
+
+Same six sentences through the command line, English reference:
+
+| Language | Sentence | Audio | Time | Takes | Internal repairs | Accepted |
+|---|---|---|---|---|---|---|
+| Hindi | 1 | 11.6 s | 7.8 s | 1 | 5 | Yes |
+| Hindi | 2 | 11.6 s | 2.2 s | 1 | 0 | Yes |
+| Marathi | 1 | 11.1 s | 2.1 s | 1 | 0 | Yes |
+| Marathi | 2 | 12.3 s | 2.4 s | 1 | 0 | Yes |
+| Malayalam | 1 | 13.8 s | 3.0 s | 1 | 1 | Yes |
+| Malayalam | 2 | 15.7 s | 6.0 s | 2 | 7 | Yes |
+
+Ten further Malayalam sentences (code-mixed, unreviewed) through the adapter:
+
+| Reference voice | Accepted | Accepted on first take | Time for all ten |
+|---|---|---|---|
+| Bundled English female | 9 of 10 | 9 of 10 | 33 s for 80 s of audio |
+| Bundled Hindi female | 10 of 10 | 9 of 10 | 20 s for 62 s of audio |
+
+The one English-reference failure used all six takes and was flagged `alignment_failed`.
+
+Single takes without retry, 8 seeds each, share the model marked clean:
+
+| Text | Reference voice | Clean takes |
+|---|---|---|
+| Hindi 1, Hindi 2, Marathi 1, Marathi 2 | English female | 32 of 32 |
+| Malayalam 1 and 2 | none | 16 of 16 |
+| Malayalam 1 and 2 | Hindi female, Hindi male | 15 of 16, 14 of 16 |
+| Malayalam 1 and 2 | Telugu male, Telugu female | 13 of 16, 8 of 16 |
+| Malayalam 1 (5 seeds) and 2 (8 seeds) | English female | 5 of 13 |
+| Malayalam 1 and 2 with English terms written in Malayalam script | English female | 0 of 16 |
+
+What this shows:
+- The English reference voice is the main cause of the Malayalam failures. The text and the model's Malayalam are fine without it.
+- Guarded decoding does not remove the problem. It repairs many takes and, more usefully, says which takes to reject, so retrying works.
+- A reference in an Indian language is the stronger fix. It varies by voice.
+- Transliterating English terms into Malayalam script made things worse, not better.
+
+"Accepted" and "clean" are the model's own judgment of its alignment. No listener and no independent recogniser has confirmed the Malayalam words. Whisper large-v3 was tried as a check and is not usable for Malayalam here: it looped or changed script on every clip, accepted or not.
 
 ### Speaker similarity (weak evidence)
 Cosine similarity of 192-d embeddings from the model's own speaker encoder, against the enrolled reference:

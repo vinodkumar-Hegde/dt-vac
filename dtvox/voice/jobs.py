@@ -83,16 +83,20 @@ def run(registry, job_id, adapter):
                 data = handle.read()
             rate, samples = quality.read_wav(produced)
         registry.store.write(output, data)
+        registry.store.write_json(output[:-4] + ".json", extra)  # flags travel with the audio
         job["duration_ms"] = len(samples) * 1000 // rate
         job["sample_rate"] = rate
     else:
+        extra = registry.store.read_json(output[:-4] + ".json") or {}
         with registry.store.decrypted(output, ".wav") as cached:
             rate, samples = quality.read_wav(cached)
         job["duration_ms"], job["sample_rate"] = len(samples) * 1000 // rate, rate
     rate = quality.speaking_rate(job["text"], job["duration_ms"])
     job["chars_per_second"] = round(rate, 1)
-    job["review_flags"] = ([] if quality.plausible_duration(job["text"], job["duration_ms"])
-                           else ["implausible_duration"])
+    flags = [] if quality.plausible_duration(job["text"], job["duration_ms"]) else [
+        "implausible_duration"]
+    job["review_flags"] = flags + [f for f in (extra.get("review_flags") or [])
+                                   if f not in flags]
     job.update(status="done", output=name, cache_hit=cache_hit,
                adapter={"name": adapter.name, "revision": adapter.revision,
                         "test_double": adapter.is_test_double},

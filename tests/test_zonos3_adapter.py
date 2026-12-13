@@ -13,13 +13,16 @@ from tests.test_voice import tone_wav
 class FakeModel(http.server.BaseHTTPRequestHandler):
     requests = []
     durations = []
+    capped = []
+    laci_languages = []
     fail = False
 
     def log_message(self, *args):
         pass
 
     def do_GET(self):
-        self._send(200, json.dumps({"status": "ok"}).encode(), "application/json")
+        body = {"status": "ok", "laci_languages": FakeModel.laci_languages}
+        self._send(200, json.dumps(body).encode(), "application/json")
 
     def do_POST(self):
         payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -29,8 +32,11 @@ class FakeModel(http.server.BaseHTTPRequestHandler):
         with tempfile.TemporaryDirectory() as directory:
             seconds = FakeModel.durations.pop(0) if FakeModel.durations else 1
             wav = tone_wav(Path(directory) / "o.wav", 300, seconds=seconds, rate=44100)
-            self._send(200, wav.read_bytes(), "audio/wav",
-                       {"X-Seed": str(payload["seed"]), "X-Decoder": "keep2_plain"})
+            headers = {"X-Seed": str(payload["seed"]), "X-Decoder": "keep2_plain"}
+            if payload.get("laci"):
+                capped = FakeModel.capped.pop(0) if FakeModel.capped else False
+                headers["X-Laci"] = json.dumps({"capped": capped, "attempts": 8 if capped else 0})
+            self._send(200, wav.read_bytes(), "audio/wav", headers)
 
     def _send(self, status, body, content_type, headers=None):
         self.send_response(status)
@@ -57,6 +63,8 @@ class Zonos3AdapterTest(unittest.TestCase):
     def setUp(self):
         FakeModel.requests.clear()
         FakeModel.durations.clear()
+        FakeModel.capped.clear()
+        FakeModel.laci_languages = []
         FakeModel.fail = False
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
@@ -90,6 +98,29 @@ class Zonos3AdapterTest(unittest.TestCase):
         seeds = [r["seed"] for r in FakeModel.requests]
         self.assertEqual(seeds, [seeds[0], seeds[0] + 1, seeds[0] + 2])
         self.assertEqual(extra["seed"], seeds[2])
+
+    def test_guarded_language_retries_until_the_alignment_is_clean(self):
+        FakeModel.laci_languages = ["ml"]
+        FakeModel.durations.extend([5, 5, 5])
+        FakeModel.capped.extend([True, True, False])
+        extra = self.adapter().synthesize("x" * 60, "ml", self.reference, None, self.dir / "o.wav")
+        self.assertTrue(all(r["laci"] for r in FakeModel.requests))
+        self.assertEqual([a["aligned"] for a in extra["attempts"]], [False, False, True])
+        self.assertEqual(extra["review_flags"], [])
+
+    def test_guarded_language_that_never_aligns_is_flagged(self):
+        FakeModel.laci_languages = ["ml"]
+        FakeModel.durations.extend([5] * 6)
+        FakeModel.capped.extend([True] * 6)
+        extra = self.adapter().synthesize("x" * 60, "ml", self.reference, None, self.dir / "o.wav")
+        self.assertEqual(len(extra["attempts"]), 6)
+        self.assertEqual(extra["review_flags"], ["alignment_failed"])
+
+    def test_unguarded_server_is_flagged_as_unchecked(self):
+        FakeModel.durations.append(5)
+        extra = self.adapter().synthesize("x" * 60, "ml", self.reference, None, self.dir / "o.wav")
+        self.assertFalse(FakeModel.requests[0]["laci"])
+        self.assertEqual(extra["review_flags"], ["alignment_unchecked"])
 
     def test_retries_stop_and_keep_the_last_attempt(self):
         FakeModel.durations.extend([1, 1, 1, 1])

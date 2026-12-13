@@ -292,6 +292,23 @@ class Jobs(VoiceCase):
         result = jobs.run(self.registry, job_id, Truncating())
         self.assertEqual(result["review_flags"], ["implausible_duration"])
 
+    def test_adapter_flags_survive_a_cache_hit(self):
+        from dtvox.voice import jobs
+        from dtvox.voice.adapters import ToneTestAdapter
+
+        class Unsure(ToneTestAdapter):
+            name = "test-unsure"
+
+            def synthesize(self, *args):
+                return dict(super().synthesize(*args), review_flags=["alignment_failed"])
+
+        self.enroll()
+        for expected_hit in (False, True):
+            job_id = jobs.submit(self.registry, "FAC-0001", "ml", "same text")
+            result = jobs.run(self.registry, job_id, Unsure())
+            self.assertEqual((result["cache_hit"], result["review_flags"]),
+                             (expected_hit, ["alignment_failed"]))
+
     def test_revocation_blocks_queued_finished_and_cached_work(self):
         from dtvox.voice import jobs
         from dtvox.voice.adapters import ToneTestAdapter

@@ -2,7 +2,7 @@
 
 ## Blocked on inputs or decisions
 - No authorized faculty recording has been supplied. No real person's voice has been enrolled. The only real-model runs used a voice bundled with the model.
-- Malayalam is not usable yet with an English reference: output is unstable and one of two test sentences failed on every attempt. A Malayalam reference recording, alignment-guarded decoding, or another model needs testing.
+- Malayalam from an English reference is improved but not solved. With alignment-guarded decoding and retries, 11 of 12 test sentences produced a take the model accepted, and the failure was flagged. Nobody has listened to them. A reference clip in an Indian language works better (10 of 10 with a bundled Hindi voice), so a short Hindi or Malayalam clip from each faculty member is worth collecting. A profile holds one reference today, so per-language references are not supported yet.
 - Hindi and Marathi produced complete sentences in a small test (two sentences each, one voice). Accent, naturalness and medical pronunciation have not been judged by anyone.
 - Commercial adoption of ZONOS3-Mini still needs the licence decisions in MODEL_LICENSES.md.
 - Hindi, Marathi and Malayalam text used in tests is sample text written for testing. It has not been reviewed by native medical reviewers.
@@ -10,7 +10,9 @@
 
 ## Speech model limits seen so far
 - `embedding` voice mode fails for Indian languages with an English reference. Only `reference` mode is usable.
-- The duration guard flags audio that is too short or long for its text and retries up to three seeds. It cannot detect wrong words at a plausible length.
+- Acceptance relies on the model's own alignment record plus a duration check. Both can pass with wrong or mispronounced words. `alignment_failed`, `alignment_unchecked` and `implausible_duration` in `review_flags` mark takes that must be heard before use.
+- The alignment record is read through `scripts/zonos3_mlx_launch.py`, which wraps internals of the pinned model commit. A model update can break it, in which case takes are flagged `alignment_unchecked`.
+- Guarded takes that need repairs are slower: up to 7.8 s for an 11 s sentence.
 - Memory peaked at 17 GB on a 24 GB machine. Fitting an 8 GB GPU is unmeasured and doubtful in `reference` mode.
 - The model's text normaliser does not cover Indian languages, so numbers, units and abbreviations are passed through as written.
 - One request is limited to about 133 s of audio.

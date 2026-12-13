@@ -59,7 +59,8 @@ class Zonos3Adapter(Adapter):
     name = "zonos3-mini"
     languages = tuple(LANGUAGE_CODES)
     requires_transcript = False
-    max_attempts = 3
+    max_attempts = 6            # with the alignment check
+    max_unguarded_attempts = 3  # duration check only
 
     def __init__(self, url=None, speaker_mode=None, timeout=900):
         self.url = _require_loopback(url or os.environ.get("DTVOX_ZONOS3_URL") or DEFAULT_URL)
@@ -68,7 +69,9 @@ class Zonos3Adapter(Adapter):
             raise VoiceError(E.INVALID_INPUT, "speaker mode must be one of: "
                              + ", ".join(SPEAKER_MODES))
         self.timeout = timeout
-        self.revision = "%s;mode=%s" % (WEIGHTS_REVISION.split("@")[1][:12], self.speaker_mode)
+        self._guarded = None
+        self.revision = "%s;mode=%s;guard=2" % (WEIGHTS_REVISION.split("@")[1][:12],
+                                                self.speaker_mode)
 
     def _request(self, path, payload=None, timeout=None):
         request = urllib.request.Request(self.url + path)
@@ -102,37 +105,67 @@ class Zonos3Adapter(Adapter):
         digest = hashlib.sha256(("%s\x1f%s" % (language, text)).encode()).digest()
         return int.from_bytes(digest[:4], "big") & 0x7FFFFFFF
 
-    def _generate(self, text, language, reference, seed):
+    def guarded_languages(self):
+        """Server language codes with alignment-guarded decoding (LACI)."""
+        if self._guarded is None:
+            try:
+                self._guarded = frozenset(self.capabilities().get("laci_languages") or ())
+            except (ValueError, KeyError):
+                self._guarded = frozenset()
+        return self._guarded
+
+    def _generate(self, text, language, reference, seed, guarded):
         body, headers = self._request("/v2/generate", {
             "text": text, "language": LANGUAGE_CODES[language], "stream": False,
             "format": "wav", "seed": seed, "speaker_audio_base64": reference,
-            "speaker_mode": self.speaker_mode})
+            "speaker_mode": self.speaker_mode, "laci": guarded})
         if body[:4] != b"RIFF":
             raise VoiceError(MODEL_ERROR, "The speech model did not return WAV audio.")
         return body, {k.lower(): v for k, v in headers.items()}
 
     def synthesize(self, text, language, reference_path, reference_text, output_path):
-        """Generate, retrying with the next seed when the audio is too short or
-        too long to hold the text. The last attempt is kept either way and the
-        job flags it for review."""
+        """Generate until a take is accepted, trying the next seed each time.
+
+        A take is accepted when its length can hold the text and, where the
+        server guards the language, when the model's alignment record says the
+        reading reached the end of the text without exhausting its repairs
+        (`capped` false). The last take is kept either way, with review flags
+        when it was not accepted or could not be checked.
+        """
         with open(reference_path, "rb") as handle:
             reference = base64.b64encode(handle.read()).decode()
+        guarded = LANGUAGE_CODES[language] in self.guarded_languages()
         first = self.seed_for(text, language)
-        attempts = []
-        for offset in range(self.max_attempts):
+        attempts, flags = [], []
+        for offset in range(self.max_attempts if guarded else self.max_unguarded_attempts):
             seed = (first + offset) & 0x7FFFFFFF
-            body, headers = self._generate(text, language, reference, seed)
+            body, headers = self._generate(text, language, reference, seed, guarded)
             with open(output_path, "wb") as handle:
                 handle.write(body)
             rate, samples = quality.read_wav(output_path)  # mono 16-bit, or refuse
             duration_ms = len(samples) * 1000 // rate
-            ok = quality.plausible_duration(text, duration_ms)
-            attempts.append({"seed": seed, "duration_ms": duration_ms, "plausible": ok})
-            if ok:
+            attempt = {"seed": seed, "duration_ms": duration_ms,
+                       "plausible": quality.plausible_duration(text, duration_ms)}
+            record = None
+            if guarded and headers.get("x-laci"):
+                try:
+                    record = json.loads(headers["x-laci"])
+                except ValueError:
+                    record = None
+            if record is not None:
+                attempt["aligned"] = not record.get("capped")
+                attempt["repairs"] = record.get("attempts")
+            attempts.append(attempt)
+            if attempt["plausible"] and attempt.get("aligned", True):
                 break
-        return {"seed": attempts[-1]["seed"], "decoder": headers.get("x-decoder"),
-                "speaker_mode": self.speaker_mode, "attempts": attempts,
-                "weights": WEIGHTS_REVISION, "code": CODE_REVISION}
+        last = attempts[-1]
+        if "aligned" not in last:
+            flags.append("alignment_unchecked")
+        elif not last["aligned"]:
+            flags.append("alignment_failed")
+        return {"seed": last["seed"], "decoder": headers.get("x-decoder"),
+                "speaker_mode": self.speaker_mode, "guarded": guarded, "attempts": attempts,
+                "review_flags": flags, "weights": WEIGHTS_REVISION, "code": CODE_REVISION}
 
 
 register(Zonos3Adapter.name, Zonos3Adapter)

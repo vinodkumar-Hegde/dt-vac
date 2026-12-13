@@ -158,3 +158,29 @@ Next
 - Malayalam: test a Malayalam reference clip, the model's alignment-guarded decoding (needs its per-language heads), and Maya 2 Native or IndicF5 as comparisons if approved.
 - Add a recognition-based content check so wrong words at a plausible length are caught.
 - Calibrate a speaker verifier (V4) and measure memory on the RTX 4060.
+
+## 2026-12-13 — development — alignment-guarded decoding for Malayalam
+Status: improved, not solved. Malayalam from an English reference now yields an accepted take for 11 of 12 test sentences, by the model's own alignment check. No listener has confirmed any of it.
+
+Files
+- scripts/zonos3_mlx_launch.py — starts the model server and returns its LACI alignment record in an `X-Laci` header. Wraps upstream internals at the pinned commit without editing upstream files.
+- scripts/serve_zonos3_mlx.sh — enables LACI heads for the target languages and uses the launcher.
+- dtvox/voice/zonos3.py — requests guarded decoding where the server supports the language, accepts a take only if the record is not capped and the duration is plausible, up to six takes, else flags `alignment_failed`. Flags `alignment_unchecked` when no record is available.
+- dtvox/voice/jobs.py — take metadata is stored with the cached audio so flags survive a cache hit.
+- tests and docs updated. PLAN.md and its reference copy.
+
+Test command and measured result
+- `.venv/bin/python -m unittest discover -s tests -v` — 100 tests pass, about 15 s. Without cryptography: 68 pass, 32 skipped.
+- Six benchmark sentences through the command line: all accepted. Malayalam sentence 2 needed a second take.
+- Ten more Malayalam sentences: 9 of 10 accepted with the English reference, 10 of 10 with a bundled Hindi voice.
+- Cause isolated: Malayalam takes were clean 16 of 16 with no reference voice, about 90% with Hindi voices, 5 of 13 with the English voice. Transliterating English terms to Malayalam script gave 0 of 16.
+
+Limitations
+- Acceptance is the model judging itself. Whisper large-v3 could not transcribe Malayalam usefully, so there is no independent check.
+- Small samples, one English and one Hindi reference voice, unreviewed text.
+- The launcher depends on upstream internals.
+
+Next
+- Allow a profile to hold a reference clip per target language, and ask faculty for a short Hindi or Malayalam clip alongside the English one.
+- Find an independent Malayalam recogniser for a content check, subject to licence review.
+- Native listeners for the accepted Malayalam takes.
