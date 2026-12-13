@@ -81,6 +81,24 @@ With the variable set, `upload` binds a lecture only when its speech matches the
 
     .venv/bin/python scripts/calibrate_speaker_verifier.py clips/
 
+## 9. Transcribe a lecture (M1)
+Transcription runs in its own environment, outside the repository, so the main environment stays small. About 1 GB for the packages plus the models.
+
+    mkdir -p ~/.dtvox/envs && uv venv --python 3.12 ~/.dtvox/envs/asr
+    uv pip install --python ~/.dtvox/envs/asr/bin/python faster-whisper==1.2.1 whisperx==3.8.6
+
+    mkdir -p outputs/lecture
+    .venv/bin/python -m dtvox.transcribe /private/path/lecture.mp4 --out-dir outputs/lecture --model small
+
+Models download on first use into the Hugging Face and torch caches: the Whisper model you name, and a 360 MB English alignment model. `DTVOX_ASR_PYTHON` points at a different interpreter if needed. A warning about `torchcodec` at start is harmless here, audio is decoded with FFmpeg.
+
+Outputs, all private:
+- `words.jsonl`: every word with `start_ms`, `end_ms`, alignment `score` and `flags`.
+- `segments.jsonl`: speech units cut at pauses, each with `id`, `start_ms`, `end_ms`, `text`, `flags` and `review: unreviewed`.
+- `transcript.json`: counts, model, versions and settings. No text.
+
+Times are on the lecture clock. After translation, the same segment ids and times with translated `text` are the input to `dub` in section 8.
+
 ## 8. Dub a lecture from timed segments
 Segments are JSON lines with `id`, `start_ms`, `end_ms` (when the original speech ran, on the lecture clock) and `text` in the target language:
 

@@ -184,6 +184,34 @@ What this does and does not show:
 - Malayalam output ran 16 to 28% longer than slots sized for Hindi. Translations need to be written to the slot length, which is M2 work.
 - No real lecture, no transcript-derived segments and no teaching events were involved.
 
+## 2026-12-13 — M1 transcription and word timing
+faster-whisper 1.2.1 and WhisperX 3.8.6 on the Mac CPU (int8), English, wav2vec2 base alignment model. Speech: LibriSpeech dev-clean, read audiobook English from 40 speakers. This is clean read speech, not lectures, and has no medical vocabulary.
+
+Word accuracy, 200 utterances (5 per speaker, 27.6 minutes, 4,554 words), simple text normalisation:
+
+| Model | Word error rate | Speed |
+|---|---|---|
+| `small` | 2.79% | 3.8 times real time |
+| `large-v3-turbo` | run not finished when this was written | |
+
+Timing, through `python3 -m dtvox.transcribe` with `small`. A 259 s test lecture was assembled from 30 utterances at known positions with 1.5 s gaps, with the audio track starting 500 ms late in the container. Reference onsets come from signal level in each clean utterance, so they depend on the threshold used:
+
+| Reference onset: first frame within | Median error | 90th percentile | Maximum | Within 100 ms |
+|---|---|---|---|---|
+| 35 dB of the loudest frame | 72 ms | 517 ms | 543 ms | 21 of 30 |
+| 25 dB | 24 ms | 94 ms | 543 ms | 28 of 30 |
+| 18 dB | 20 ms | 74 ms | 123 ms | 29 of 30 |
+
+- The large errors at the loose threshold are quiet sounds before the first word, such as breaths, which the reference counted as speech and the aligner did not. Every first word was present in the transcript. This reading was not confirmed by listening.
+- Last-word end against the reference end: median 51 to 96 ms depending on threshold, maximum 287 to 528 ms.
+- The 500 ms container offset was applied correctly: all times landed on the lecture clock.
+- 30 utterances became 52 segments, none spanning two utterances. 1 of 594 words was flagged for a low alignment score. Word error rate on this lecture was 2.53%.
+- Whole run: 72 s for 259 s of audio, 3.6 times real time including model loading.
+
+A separate check with synthetic speech placed at 2.0 s and 9.0 s in a video returned segments starting at 1.99 s and 9.06 s.
+
+Not measured for M1: real lecture audio, Indian-accented English, medical terms and drug names, numbers and units (the aligner cannot time numerals, they are interpolated and flagged), overlapping speech, music or noise, long files, GPU speed.
+
 ## Not measured
 - Human judgment of naturalness, accent, voice identity or medical pronunciation in any language.
 - WER or CER against reviewed text. Any Malayalam content accuracy.

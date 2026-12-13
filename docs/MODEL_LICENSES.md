@@ -15,6 +15,17 @@ Status as of 2026-12-13. "Reported" means read from a model card or repository p
 
 The model was installed on 2026-12-13 with the project owner's approval, under `~/.dtvox/models/ZONOS3-Mini`. Files fetched: `backbone-ptq`, `zac-keep2`, `zac-encoder`, `ssl-teacher`, `spk-encoder`, `steer`. The optional `phonemize` group (GPL-3.0 espeak-ng) is not installed, and `scripts/serve_zonos3_mlx.sh` does not enable it. Its third-party notices are in the model checkout's NOTICE file and have not been reviewed in full. No weights are stored in this repository.
 
+### Transcription, in its own environment `~/.dtvox/envs/asr`
+| Component | Version | Licence per package metadata | Use |
+|---|---|---|---|
+| faster-whisper | 1.2.1 | MIT | Speech recognition |
+| WhisperX | 3.8.6 | BSD-2-Clause | Word alignment |
+| ctranslate2 | 4.9.3 | MIT | Inference runtime |
+| torch, torchaudio | 2.8.0 | BSD-3-Clause | Alignment model runtime |
+| pyannote.audio | 4.2.0 | MIT | Voice activity detection inside WhisperX |
+
+Models fetched on first use, stored in the user's model caches: Whisper `small` and `large-v3-turbo` in CTranslate2 form (Whisper weights are published by OpenAI under MIT, the conversions come from third-party Hugging Face repositories whose terms were not read), and the torchaudio `WAV2VEC2_ASR_BASE_960H` alignment model (360 MB, licence not read). Installed 2026-12-13 with the project owner's approval.
+
 ### Speaker verifier
 The speaker encoder is part of the ZONOS3-Mini weights already listed (`gguf/spk-encoder.gguf`). Its registry entry states it was trained on VoxCeleb2 and VoxBlink2. Decision 6 below (VoxCeleb provenance) therefore applies to it.
 

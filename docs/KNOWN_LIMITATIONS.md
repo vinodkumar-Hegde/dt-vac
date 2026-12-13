@@ -21,9 +21,19 @@
 - One request is limited to about 133 s of audio.
 - Generated audio is 44.1 kHz. Nothing yet aligns it to teaching events.
 
+## Transcription limits
+- Measured only on clean read English. Accuracy on lectures, Indian-accented English and medical terms is unknown, and a glossary or prompt for terminology is not implemented.
+- Numerals and some symbols cannot be timed by the aligner. Their times are interpolated between neighbours and flagged.
+- Segment boundaries follow pauses and punctuation from the recogniser. A lecturer who never pauses gets segments cut at the widest gap, which may fall mid-phrase.
+- Quiet sounds before a word, such as breaths, are not part of the word's timing.
+- Speaker changes are not detected. Everything is treated as one speaker.
+- English only for alignment. Other source languages need a different alignment model.
+- CPU only on the Mac, about 3.6 times real time with the small model, so a two hour lecture takes about half an hour.
+- Output is unreviewed machine text. Nothing downstream should treat it as approved.
+
 ## Timeline placement limits
 - Only the start of each segment is aligned. Timing of words inside a segment is not measured or corrected.
-- Segments come from a hand-written file. Nothing derives them from the lecture yet.
+- English segments now come from `dtvox.transcribe`, but their translation is still manual, so the `dub` input is hand-edited.
 - A segment that does not fit is left silent and reported. Nothing rewrites the text.
 - The speed-up uses ffmpeg `atempo`. Its effect on naturalness at 1.12 times has not been judged.
 - The dubbed file's audio is AAC at 128 kb/s, mono. The original audio track is dropped, including any non-speech sound.

@@ -290,3 +290,31 @@ Next
 - M2: translation written to slot length, since Malayalam ran long.
 - Word-level timing of synthesized speech against teaching events.
 - A service route for dubbing, and keeping non-speech sound from the original track.
+
+## 2026-12-13 — development — M1 transcription and word timing
+Status: complete for the speech half of M1, measured on public read English. Not run on a real lecture.
+
+Files
+- dtvox/transcribe.py — audio extraction, ASR helper call, timeline mapping, word list, pause-based segments, review flags, CLI.
+- scripts/asr_transcribe.py — runs in `~/.dtvox/envs/asr` (faster-whisper 1.2.1, WhisperX 3.8.6). Nothing is added to the project environment.
+- tests/test_transcribe.py. Docs, PLAN.md and its reference copy.
+
+Test command and measured result
+- `.venv/bin/python -m unittest discover -s tests -v` — 163 tests pass, about 65 s, including one real transcription. Plain `python3`: 94 pass, 69 skipped.
+- Word error rate 2.79% with the small model on 200 LibriSpeech utterances, 3.8 times real time on CPU.
+- Timing on an assembled 259 s lecture with a 500 ms audio offset: first-word onset median error 20 to 72 ms depending on how the reference onset is defined, 29 of 30 within 100 ms at the strictest reference. Details and caveats in docs/BENCHMARKS.md.
+- The `large-v3-turbo` comparison was still running at commit time.
+
+Decisions
+- ASR runs in its own environment and is called as a subprocess, like the speech model and speaker encoder.
+- Whisper's own segments are too coarse for dubbing, so segments are rebuilt from word times: cut at 450 ms pauses, at 200 ms after sentence punctuation, and at the widest gap when longer than 12 s.
+- Segment files use the same fields as `dub` input, so translated text can be dropped into the same ids and times.
+- Unalignable words get interpolated times and a flag. Nothing is silently dropped.
+
+Limitations
+- See docs/KNOWN_LIMITATIONS.md, transcription. Most important: no lecture audio, no medical vocabulary, no review step yet.
+
+Next
+- Run on an authorized lecture clip when available and review the segments.
+- M2: translate segments to slot length with a reviewed glossary (IndicTrans2 needs a licence and gating check first).
+- M1 remainder: OpenCV ink and slide events, the event JSONL validator, linking words to events.

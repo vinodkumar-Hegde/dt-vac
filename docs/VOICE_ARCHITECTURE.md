@@ -63,6 +63,9 @@ Generated audio is cached inside the version directory, so a revoked profile has
 ## Timing interfaces (defined, not yet implemented)
 The job result reports the measured duration of generated audio. Voice activity detection, word alignment, event links, prosody and duration prediction will attach at the job level and use the existing `origin_ms` convention from `dtvox.audio`. The video clock is never changed by this package.
 
+## Transcription (M1)
+`dtvox/transcribe.py` extracts audio with `dtvox.audio`, runs `scripts/asr_transcribe.py` in a separate local environment (faster-whisper for the words, WhisperX with a wav2vec2 model for word timing), and maps every time onto the lecture clock with `origin_ms`. Whisper's own segments are VAD chunks of up to 30 s and too coarse for dubbing, so words are regrouped: a segment ends at a pause of 450 ms, or 200 ms after sentence punctuation, and runs longer than 12 s are cut at their widest internal gap. A segment starts at its first word and ends at its last, so the gaps between segments are the lecturer's real pauses. Words the aligner cannot place (typically numerals) get interpolated times and a flag. Everything is marked unreviewed.
+
 ## Timeline placement
 `dtvox/dub.py` builds one audio track on the lecture clock (origin 0, the same convention as `dtvox.audio`). Each segment is synthesized through the normal job path, trimmed to its speech, and written so that speech starts at the segment's `start_ms`. Fitting order: as is, then running into the following pause up to a limit, then a small speed-up, then left out for review. Speech is never cut and never overlaps the next segment. Gaps are digital silence. `mux` copies the video stream and `verify_video_unchanged` compares compressed packets and every frame time against the source before the output is allowed to exist.
 
