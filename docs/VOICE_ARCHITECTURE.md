@@ -63,6 +63,11 @@ Generated audio is cached inside the version directory, so a revoked profile has
 ## Timing interfaces (defined, not yet implemented)
 The job result reports the measured duration of generated audio. Voice activity detection, word alignment, event links, prosody and duration prediction will attach at the job level and use the existing `origin_ms` convention from `dtvox.audio`. The video clock is never changed by this package.
 
+## Timeline placement
+`dtvox/dub.py` builds one audio track on the lecture clock (origin 0, the same convention as `dtvox.audio`). Each segment is synthesized through the normal job path, trimmed to its speech, and written so that speech starts at the segment's `start_ms`. Fitting order: as is, then running into the following pause up to a limit, then a small speed-up, then left out for review. Speech is never cut and never overlaps the next segment. Gaps are digital silence. `mux` copies the video stream and `verify_video_unchanged` compares compressed packets and every frame time against the source before the output is allowed to exist.
+
+Not yet connected: segment times from transcription (M1), translations written to slot length (M2), alignment of words inside a segment to teaching events (M3).
+
 ## Service layer
 `dtvox/service` is a FastAPI application over the same functions and the same encrypted store: `app.py` (routes, structured errors, redacted request log), `auth.py` (hashed bearer tokens, roles, faculty scope), `worker.py` (one background job at a time, lazy adapter, restart recovery), `tokens.py` (token administration). It adds identity: the token subject is the recorded actor, the enroller cannot approve their own work, and lecture synthesis requires a lecture that upload has bound to a profile version.
 

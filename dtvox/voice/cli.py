@@ -172,6 +172,54 @@ def cmd_verify(args):
     return detail
 
 
+def cmd_dub(args):
+    """Synthesize every segment with the stored profile and build the dubbed lecture."""
+    from .. import dub
+    registry = _registry(args)
+    for path in (args.out_audio, args.out_video, args.report):
+        if path and os.path.lexists(path) and not args.overwrite:
+            raise VoiceError(E.INVALID_INPUT, "Output exists. Pass --overwrite: "
+                             + os.path.basename(path))
+    try:
+        segments = dub.load_segments(args.segments)
+        end_ms = dub.media_end_ms(args.video)
+        dub.validate_segments(segments, end_ms)
+        source_digest = dub.file_digest(args.video)
+        adapter = adapters.get_adapter(args.adapter)
+        # One authorization for the whole lecture pins the profile version.
+        binding = registry.authorize(args.id, args.language, "lecture", args.version)
+
+        def synthesize(segment, wav_path):
+            job_id = jobs.submit(registry, args.id, args.language, segment["text"], "lecture",
+                                 version=binding["version"], lecture_id=args.lecture_id)
+            result = jobs.run(registry, job_id, adapter)
+            jobs.deliver(registry, job_id, wav_path, overwrite=True)
+            return {"job_id": job_id, "review_flags": result["review_flags"],
+                    "cache_hit": result["cache_hit"],
+                    "reference_language": result["reference_used"]["language"]}
+
+        try:
+            settings = {k: v for k, v in (("max_overflow_ms", args.max_overflow_ms),
+                                          ("max_tempo", args.max_tempo)) if v is not None}
+            report = dub.build_track(segments, synthesize, args.out_audio, end_ms, settings)
+        finally:
+            adapter.release()
+        report.update(faculty_id=args.id, version=binding["version"], language=args.language,
+                      adapter={"name": adapter.name, "revision": adapter.revision,
+                               "test_double": adapter.is_test_double})
+        if args.out_video:
+            report["video"] = dub.mux(args.video, args.out_audio, args.out_video,
+                                      overwrite=args.overwrite)
+        report["source_unchanged"] = dub.file_digest(args.video) == source_digest
+    except dub.DubError as error:
+        raise VoiceError(error.code, str(error)) from None
+    if args.report:
+        with open(args.report, "w", encoding="utf-8") as handle:
+            json.dump(report, handle, indent=2, ensure_ascii=False)
+    return dict(report, segments="%d segments, see --report" % len(report["segments"])
+                if args.report else report["segments"])
+
+
 def cmd_job(args):
     return jobs.status(_registry(args), args.job_id)
 
@@ -256,6 +304,22 @@ def build_parser():
                          help="speech model adapter: " + ", ".join(adapters.available()))
         sub.add_argument("--version", type=int)
         sub.add_argument("--lecture-id")
+    sub = add("dub", cmd_dub, "build a dubbed lecture from timed text segments")
+    sub.add_argument("--id", required=True)
+    sub.add_argument("--language", required=True)
+    sub.add_argument("--video", required=True, help="original lecture, read only")
+    sub.add_argument("--segments", required=True,
+                     help="JSONL: id, start_ms, end_ms, text in the target language")
+    sub.add_argument("--out-audio", required=True, help="dub track WAV on the lecture clock")
+    sub.add_argument("--out-video", help="copy of the lecture with the dub track")
+    sub.add_argument("--report", help="JSON report with per-segment timing")
+    sub.add_argument("--adapter", required=True)
+    sub.add_argument("--version", type=int)
+    sub.add_argument("--lecture-id")
+    sub.add_argument("--max-overflow-ms", type=int,
+                     help="how far speech may run past the original end, default 1000")
+    sub.add_argument("--max-tempo", type=float, help="largest speed-up, default 1.12")
+    sub.add_argument("--overwrite", action="store_true")
     sub = add("upload", cmd_upload, "choose the profile for an uploaded lecture")
     sub.add_argument("--metadata", required=True, help="JSON with lecture_id, faculty_id, languages")
     sub.add_argument("--media")

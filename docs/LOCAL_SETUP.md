@@ -81,6 +81,17 @@ With the variable set, `upload` binds a lecture only when its speech matches the
 
     .venv/bin/python scripts/calibrate_speaker_verifier.py clips/
 
+## 8. Dub a lecture from timed segments
+Segments are JSON lines with `id`, `start_ms`, `end_ms` (when the original speech ran, on the lecture clock) and `text` in the target language:
+
+    {"id": "s1", "start_ms": 1000, "end_ms": 12000, "text": "..."}
+
+    $V dub --id FAC-0001 --language hi --video /private/path/lecture.mp4 --segments hi.jsonl \
+        --adapter zonos3-mini --out-audio outputs/lecture_hi.wav \
+        --out-video outputs/lecture_hi.mp4 --report outputs/lecture_hi.json
+
+The lecture file is only read. The output video is a copy of the original video stream with the new audio, and the command fails, leaving no output, if any video packet or frame time differs. The report lists each segment as `fits`, `runs_into_pause`, `pace_adjusted` or `review_...`. Segments marked for review are left silent and need a shorter translation. `--max-overflow-ms` and `--max-tempo` change the limits. The report holds timing and job ids, never the text.
+
 ## 7. HTTP service
     uv pip install --python .venv/bin/python -r requirements-service.txt
     .venv/bin/python -m dtvox.service.tokens add --subject admin1 --roles admin --faculty '*'

@@ -21,6 +21,15 @@
 - One request is limited to about 133 s of audio.
 - Generated audio is 44.1 kHz. Nothing yet aligns it to teaching events.
 
+## Timeline placement limits
+- Only the start of each segment is aligned. Timing of words inside a segment is not measured or corrected.
+- Segments come from a hand-written file. Nothing derives them from the lecture yet.
+- A segment that does not fit is left silent and reported. Nothing rewrites the text.
+- The speed-up uses ffmpeg `atempo`. Its effect on naturalness at 1.12 times has not been judged.
+- The dubbed file's audio is AAC at 128 kb/s, mono. The original audio track is dropped, including any non-speech sound.
+- Onset is found by signal level, which can be off by a few tens of milliseconds for soft consonants.
+- The service has no route for this yet. It is a command line step.
+
 ## Design limits of the current code
 - Reference selection is energy based. It cannot detect a second speaker, music, or reverberation. `speaker_count` is recorded as `not_checked`.
 - The SNR figure is an estimate from the quietest tenth of frames. On a recording with no pauses it understates noise.

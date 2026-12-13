@@ -159,6 +159,31 @@ Checks with voices bundled with the model, through the command line: same voice 
 
 Not covered by this calibration: the same person speaking English at enrollment and an Indian language later, lecture-hall audio, microphones that differ between enrollment and lecture, male Malayalam speakers, Hindi and Marathi speakers, and anyone deliberately imitating a voice. Recalibrate on the institution's own recordings before relying on the threshold.
 
+## 2026-12-13 — speech placed on the lecture timeline
+`python3 -m dtvox.voice dub` with the real model. Lecture: a 40 s synthetic test-pattern video with variable frame timing and B-frames (720 frames). Voice: bundled English female. Three segments per language from the unreviewed sample sentences. Slots s1 (1.0 to 12.0 s) and s2 (14.5 to 26.0 s) were sized by hand, and s3 (30.0 to 33.0 s) was made far too short on purpose. Limits: speech may run at most 1000 ms past the original end and be sped up at most 1.12 times.
+
+| Language | Segment | Slot | Speech | Outcome | Tempo | Onset error | Overrun |
+|---|---|---|---|---|---|---|---|
+| Hindi | s1 | 11.0 s | 10.9 s | Fits | 1.00 | 30 ms | 0 |
+| Hindi | s2 | 11.5 s | 11.0 s | Fits | 1.00 | 33 ms | 0 |
+| Hindi | s3 | 3.0 s | 10.9 s | Left out for review | | | |
+| Marathi | s1 | 11.0 s | 10.6 s | Fits | 1.00 | 38 ms | 0 |
+| Marathi | s2 | 11.5 s | 11.8 s | Runs into the pause | 1.00 | 24 ms | 280 ms |
+| Marathi | s3 | 3.0 s | 10.6 s | Left out for review | | | |
+| Malayalam | s1 | 11.0 s | 12.8 s | Sped up | 1.06 | 22 ms | 1000 ms |
+| Malayalam | s2 | 11.5 s | 14.7 s | Left out for review | | | |
+| Malayalam | s3 | 3.0 s | 10.6 to 12.8 s | Left out for review | | | |
+
+For all three dubbed files: compressed video packets identical to the source, all 720 frame times identical, source file hash unchanged, track length equal to the lecture length. Onset error is measured in the finished track, where speech first rises above a tenth of the local peak, against the segment's start.
+
+Time: 33 s for Hindi including model warm-up, 6 s and 10 s for Marathi and Malayalam, about 1 s each when repeated from the cache.
+
+What this does and does not show:
+- Placement, silence between segments and video integrity work on synthetic video.
+- Segment start is aligned. Word-level timing inside a segment is not measured, so a concept late in a long segment can still drift from its mark by up to the overrun.
+- Malayalam output ran 16 to 28% longer than slots sized for Hindi. Translations need to be written to the slot length, which is M2 work.
+- No real lecture, no transcript-derived segments and no teaching events were involved.
+
 ## Not measured
 - Human judgment of naturalness, accent, voice identity or medical pronunciation in any language.
 - WER or CER against reviewed text. Any Malayalam content accuracy.

@@ -264,3 +264,29 @@ Next
 - Link synthesized audio to lecture timeline events (M3) and add the JSONL event validator (M1).
 - Independent Malayalam content check and listening review.
 - Calibrate the speaker threshold on institutional recordings.
+
+## 2026-12-13 — development — speech on the lecture timeline
+Status: complete for hand-written segments. Tested on synthetic video with the real speech model. No real lecture yet.
+
+Files
+- dtvox/dub.py — segment validation, speech trimming, fitting rules, track assembly, measured onsets, mux with video integrity check.
+- dtvox/voice/cli.py — `dub` command. tests/test_dub.py. Docs, PLAN.md and its reference copy.
+
+Test command and measured result
+- `.venv/bin/python -m unittest discover -s tests -v` — 154 tests pass, about 39 s. Without the optional packages: 85 pass, 69 skipped.
+- Real model on a 40 s synthetic variable-frame-rate lecture, three languages: every placed segment started within 40 ms of its target. Video packets and all 720 frame times identical, source hash unchanged. Hindi and Marathi fitted their two normal slots. Malayalam speech ran 16 to 28% longer, so one segment was sped up 1.06 times and one was left for review. The deliberately short slot was left for review in all three.
+
+Decisions
+- Align segment starts to the original speech starts. Never cut speech, never overlap the next segment, keep gaps as digital silence.
+- Overrun past the original end is capped at 1000 ms and speed-up at 1.12 times by default. An earlier draft allowed a 7 s overrun when nothing followed, which would have drifted speech away from its teaching, so the cap was added.
+- A dubbed file is rejected unless its video packets and frame times match the source exactly.
+- Reports hold timing and job ids, not text.
+
+Limitations
+- See docs/KNOWN_LIMITATIONS.md, timeline placement. Most important: only segment starts are aligned, and segments are hand-written.
+
+Next
+- M1: transcription and word alignment to produce segment times, and the JSONL event validator.
+- M2: translation written to slot length, since Malayalam ran long.
+- Word-level timing of synthesized speech against teaching events.
+- A service route for dubbing, and keeping non-speech sound from the original track.
