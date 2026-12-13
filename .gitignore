@@ -19,3 +19,4 @@ private/
 *.onnx
 *.srt
 *.vtt
+*.wav.json

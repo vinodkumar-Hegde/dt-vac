@@ -40,3 +40,34 @@ Next
 - Claude, proposed branch claude/m1-audio: extract mono 16 kHz audio with ffmpeg and prove with synthetic clicks that extracted time plus start_ms lands on the timeline within 1 ms, including the AAC priming case.
 - Codex on codex/m1-events: the JSONL validator can assume ms on the clock above. Suggest rejecting end_ms < start_ms and allowing source_ms outside the start_ms to end_ms range for delayed explanations.
 - M0 private annotations are still pending.
+
+## 2026-12-13 — Claude — claude/m1-audio — timeline-aligned audio extraction
+Status: complete, awaiting review. Branched from claude/m1-probe (PR #1, still open), so merge that first. Synthetic data only. No models installed, no uploads.
+
+Files
+- dtvox/audio.py — `extract_audio`, CLI `python3 -m dtvox.audio`, sidecar schema dtvox.audio/1.
+- tests/test_audio.py, additions to tests/synthetic.py (click fixtures and onset detector).
+- README.md usage, .gitignore adds *.wav.json. PLAN.md, timing.py, dtvox/probe.py and dtvox/timeline.py unchanged.
+
+Test command and measured result
+- `python3 -m unittest discover -s tests -v` — 43 tests, all pass, about 3 s. macOS arm64, Python 3.13.12, FFmpeg 9.0.2. 18 need ffmpeg and skip without it.
+- Clicks placed at known times, extracted, then located in the WAV. Error against the timeline: 0.0 ms for AAC in MP4 with and without a 500 ms late start, PCM in MKV, and stereo 44.1 kHz AAC. 0.4 ms after a 500 ms gap in the audio. Test tolerance is 1 ms.
+
+Decisions
+- Mapping: timeline_ms = origin_ms + wav_ms. origin_ms is 0 unless the audio starts more than 30 s into the container, then it is a whole second. For MP4 lectures WAV time is timeline time.
+- Method: ffmpeg -copyts with aresample async=1:first_pts=0. Late starts become leading silence, audio before zero is trimmed, timestamp gaps become silence. async=1 pads and trims only. It does not stretch or squeeze speech.
+- Why not plain extraction plus start_ms: measured on the fixtures, a plain extract keeps 21 ms of AAC priming when the audio starts late, and it closes a 500 ms gap so every later click arrives 491 ms early. `stream_local_to_timeline_ms` remains for audio produced elsewhere but is not the recommended path.
+- Output is 16 kHz mono 16-bit PCM for faster-whisper and WhisperX, with metadata stripped. Still standard library plus FFmpeg only.
+
+Limitations
+- Synthetic clicks only. Not run on a real lecture MP4 or on speech.
+- Gap handling relies on ffmpeg's default threshold of 0.1 s. Shorter timestamp jumps are not corrected. Only one gap size (500 ms, PCM in MKV) was tested, and no MP4 with an audio gap was tested.
+- Mono downmix sums channels. Out-of-phase stereo would cancel. Not tested.
+- The onset test measures the rising edge of a click. It does not measure sub-millisecond resampler phase or long-run drift on a two hour file. A long-file drift check belongs in M5.
+- A late-starting source writes leading silence, up to 30 s. Whisper may hallucinate text in silence, so alignment should use voice activity detection.
+- The first default audio stream is used. Lectures with several audio tracks need `--stream`.
+
+Next
+- Claude, proposed branch claude/m1-transcribe: faster-whisper transcription and WhisperX word alignment on the extracted WAV, written as word JSONL on the timeline. This is the first step needing pip packages and model downloads, so pin versions and model revisions, check licences, and confirm with the owner before installing.
+- Codex on codex/m1-events: unchanged from the previous entry. source_ms can be taken directly from word times when origin_ms is 0.
+- M0 private annotations are still pending.

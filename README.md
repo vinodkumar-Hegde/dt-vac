@@ -17,6 +17,12 @@ Inventory the streams and presentation timestamps of a local file. The input is 
     mkdir -p outputs
     python3 -m dtvox.probe /path/outside/checkout/lecture.mp4 --out outputs/lecture.probe.json
 
-Add `--frames` to include every video frame timestamp. Structured JSON logs go to stderr. All times are integer milliseconds on the container's own presentation clock (pts x time_base), never rebased, so `start_ms` and `source_ms` in event JSONL can use the same clock. Use `FrameTimeline.frame_at_ms` in [dtvox/timeline.py](dtvox/timeline.py) to convert between time and frame. Never use frame index divided by frame rate. A time measured inside extracted audio needs the audio stream's `start_ms` added, see `stream_local_to_timeline_ms`.
+Add `--frames` to include every video frame timestamp. Structured JSON logs go to stderr. All times are integer milliseconds on the container's own presentation clock (pts x time_base), never rebased, so `start_ms` and `source_ms` in event JSONL can use the same clock. Use `FrameTimeline.frame_at_ms` in [dtvox/timeline.py](dtvox/timeline.py) to convert between time and frame. Never use frame index divided by frame rate. 
+## Extract audio for transcription (M1)
+Write a mono 16 kHz WAV whose clock is the video's clock, plus a `.json` sidecar.
+
+    python3 -m dtvox.audio /path/outside/checkout/lecture.mp4 --out outputs/lecture.wav
+
+A word found at `wav_ms` happened at `origin_ms + wav_ms` on the timeline. `origin_ms` is in the sidecar and is 0 for ordinary MP4 lectures, so transcript times can be used directly as `source_ms`. Always extract with this command. A plain `ffmpeg -i lecture.mp4 out.wav` drops the audio start offset and closes gaps, which shifts every later word. Audio is never stretched. An existing output is not replaced unless `--overwrite` is given.
 
 Open the checkout in Claude Desktop Code. Ask it to read CLAUDE.md and implement the next Claude task. Give Codex a separate checkout or worktree. Fetch and review each other's commits before merging. Git does not sync chat history or uncommitted edits.
